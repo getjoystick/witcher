@@ -5,7 +5,7 @@
   "main": "index.js",
   "type": "module",
   "scripts": {
-    "start": "nodemon ts-node index.mts"
+    "start": "tsx index.mts"
   },
   "author": "",
   "license": "ISC",
@@ -13,8 +13,7 @@
     "@types/express": "^4.17.17",
     "body-parser": "^1.20.2",
     "express": "^4.18.2",
-    "nodemon": "^3.0.1",
-    "ts-node": "^10.9.1",
+    "tsx": "^4.23.15",
     "typescript": "^5.1.6"
   }
 }
