@@ -146,3 +146,32 @@ describe("request timeout (B4)", () => {
     expect(text).toContain("Request timed out after 200 ms.");
   });
 });
+
+// B5: stopping on the first failure returned before the report, so CI showed no summary.
+describe("stop on failure (B5)", () => {
+  const failing = unit("fails", {
+    validation: { assertions: [{ path: "responseBody.name", assertion: "value = 'x'" }] },
+  });
+  const suite = [unit("passes first"), failing, unit("never runs 1"), unit("never runs 2")];
+
+  it("prints the report and lists the tests that did not run", async () => {
+    const { success, text } = await run(suite, { stopOnFailure: true });
+    expect(success).toBe(false);
+    expect(text).toContain('Ending Test Run: Test "fails" failed.');
+    expect(text).toContain("Test Report");
+    expect(text).toMatch(/Successful\.+1/);
+    expect(text).toMatch(/Failed\.+1/);
+    expect(text).toMatch(/Skipped\.+2/);
+    expect(text).toContain("- never runs 1");
+    expect(text).toContain("- never runs 2");
+    expect(text).toContain("- fails");
+  });
+
+  it("without stop on failure, runs every test (existing behaviour)", async () => {
+    const { success, text } = await run(suite, { stopOnFailure: false });
+    expect(success).toBe(false);
+    expect(text).toMatch(/Successful\.+3/);
+    expect(text).toMatch(/Failed\.+1/);
+    expect(text).not.toMatch(/Skipped/);
+  });
+});

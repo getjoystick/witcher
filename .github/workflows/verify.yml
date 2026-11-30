@@ -146,15 +146,26 @@ jobs:
             echo "::error::Run took ${elapsed}s; the DB pool is probably not being closed"
             exit 1
           fi
-      - name: Run E2E (failing suite exits 1)
+      - name: Run E2E (failing suite exits 1 and reports the skipped test)
         run: |
           set +e
-          node . local ./tests/configs/testWebServerFailingSetup.json
-          code=$?
+          node . local ./tests/configs/testWebServerFailingSetup.json | tee out.log
+          code=${PIPESTATUS[0]}
           if [ "$code" -ne 1 ]; then
             echo "::error::Expected exit code 1 for a failing suite, got $code"
             exit 1
           fi
+          grep -qE "Skipped\.+1" out.log || { echo "::error::Expected the report to list 1 skipped test"; exit 1; }
+      - name: Run E2E (--continue-on-failure runs the remaining tests and exits 1)
+        run: |
+          set +e
+          node . local ./tests/configs/testWebServerFailingSetup.json --continue-on-failure | tee out.log
+          code=${PIPESTATUS[0]}
+          if [ "$code" -ne 1 ]; then
+            echo "::error::Expected exit code 1 for a failing suite, got $code"
+            exit 1
+          fi
+          grep -qE "Successful\.+1" out.log || { echo "::error::Expected the test after the failure to run"; exit 1; }
       - name: Run E2E (unknown command exits 1)
         run: |
           set +e

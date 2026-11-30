@@ -15,6 +15,14 @@
           }
         ]
       }
+    },
+    {
+      "name": "Passing test after the failure",
+      "endpointDetails": {
+        "url": "${ endpointRoot }/healthcheck",
+        "method": "GET",
+        "headers": {}
+      }
     }
   ]
 }

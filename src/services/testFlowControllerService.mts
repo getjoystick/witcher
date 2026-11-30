@@ -154,23 +154,25 @@ export class TestFlowControllerService {
     let skippedTests: string[] = [];
 
     // Run the tests
-    for (const testConfig of testSet) {
+    const remainingTests = (index: number) => testSet.slice(index + 1).map((test) => test.name);
+
+    for (const [index, testConfig] of testSet.entries()) {
       if (await this.runOneTest(myTestRunner, testConfig)) {
         successfulTests.push(testConfig.name);
       } else {
+        failedTests.push(testConfig.name);
         if (this.options[Option.StopOnFailure]) {
           console.log(`\n`);
           console.log(`    ------------------------------------`);
           console.log(`    🛑 Ending Test Run: Test "${testConfig.name}" failed.`);
-          return false;
+          // Still print the report, listing the tests that did not run.
+          skippedTests = remainingTests(index);
+          break;
         }
-        failedTests.push(testConfig.name);
       }
       if (this.options[Option.Interactive] && !(await this.promptUserToContinue())) {
         // user wants to stop the run
-        skippedTests = testSet
-          .map((test) => test.name)
-          .filter((testName) => !successfulTests.includes(testName) && !failedTests.includes(testName));
+        skippedTests = remainingTests(index);
         break;
       }
     }

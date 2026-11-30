@@ -7,14 +7,13 @@ import { loadAndValidateSecret } from "../../services/config/secrets/loader.mjs"
 import JoystickLoader from "../../services/config/joystick/loader.mjs";
 import { ConfigLoader } from "src/services/config/loaderInterface.mjs";
 
-const options = {
-  [Option.Interactive]: false,
-  [Option.StopOnFailure]: true,
-};
-
 let runInProgress = false;
 
-async function runTests(configLoader: ConfigLoader, secretPath: string | undefined) {
+async function runTests(configLoader: ConfigLoader, secretPath: string | undefined, continueOnFailure: boolean) {
+  const options = {
+    [Option.Interactive]: false,
+    [Option.StopOnFailure]: !continueOnFailure,
+  };
   const secretsLoader = secretPath !== void 0 ? () => loadAndValidateSecret(secretPath) : undefined;
 
   const testFlowControllerService = new TestFlowControllerService(configLoader, secretsLoader, options, () => {
@@ -48,6 +47,11 @@ export function runNonInteractiveApp() {
   });
 
   yargs(hideBin(process.argv))
+    .option("continue-on-failure", {
+      type: "boolean",
+      default: false,
+      description: "Run every test unit even after one fails (by default the run stops at the first failure)",
+    })
     .command(
       "local <rootConfigPath>",
       "Use test configs stored on your computer.",
@@ -66,7 +70,7 @@ export function runNonInteractiveApp() {
           });
       },
       async (argv) => {
-        await runTests(new LocalLoader(argv.rootConfigPath), argv.secret);
+        await runTests(new LocalLoader(argv.rootConfigPath), argv.secret, argv.continueOnFailure);
       },
     )
     .command(
@@ -94,7 +98,7 @@ export function runNonInteractiveApp() {
           });
       },
       async (argv) => {
-        await runTests(new JoystickLoader(argv.apiKey, argv.configId), argv.secret);
+        await runTests(new JoystickLoader(argv.apiKey, argv.configId), argv.secret, argv.continueOnFailure);
       },
     )
     .fail(function (msg) {

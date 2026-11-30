@@ -146,6 +146,9 @@ Typical usage for local config may look like this:
 
 ```bash
 npx witcher local ./testWebServerSetup.json --secret ./path/to/secret.json
+
+# Run every test unit even after one fails (by default the run stops at the first failure):
+npx witcher local ./testWebServerSetup.json --continue-on-failure
 ```
 
 And for Joystick-hosted config:

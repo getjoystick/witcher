@@ -21,8 +21,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `typeof object` no longer matches arrays or `null`; use `typeof array` / `typeof null`. `typeof null` now works (it could never pass before).
   - `tablesToCheck[].rowChecks` now run even when the table has no `expectedRowCountChange`. Previously they were skipped silently, with no output.
 
+### Added
+
+- `--continue-on-failure` for non-interactive runs: run every test unit even after one fails. Stopping at the first failure stays the default.
+
 ### Fixed
 
+- A run that stops at the first failure now prints the test report, listing the failed test and the tests that did not run. Previously it ended with no summary.
 - An error in one assertion or test unit no longer aborts the whole run. A missing response header fails an `exists` assertion instead of crashing, a `null` along a body path counts as no value, and an exception inside a test unit (for example a variable that a failed earlier test should have set) fails that test unit only.
 - Response headers are looked up case-insensitively: `responseHeader.X-Custom` finds `x-custom`.
 - MySQL 8: `countRowsForAllTables` read `table_name`, which MySQL 8 returns as `TABLE_NAME`, so `tablesHaveNoUnexpectedRowCountChanges` failed with `Table 'dbname.undefined' doesn't exist`.
