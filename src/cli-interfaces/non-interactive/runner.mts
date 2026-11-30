@@ -2,12 +2,13 @@ import { LocalLoader } from "../../services/config/local/loader.mjs";
 import yargs from "yargs";
 import { hideBin } from "yargs/helpers";
 import { Option } from "../../models/options.mjs";
-import { TestFlowControllerService } from "../../services/testFlowControllerService.mjs";
+import { RunOutcome, TestFlowControllerService } from "../../services/testFlowControllerService.mjs";
 import { loadAndValidateSecret } from "../../services/config/secrets/loader.mjs";
 import JoystickLoader from "../../services/config/joystick/loader.mjs";
 import { resolveJoystickApiKey } from "../../services/config/joystick/apiKey.mjs";
 import { getJoystickProfile } from "../../services/config/joystick/profileStorage.mjs";
 import { ConfigLoader } from "../../services/config/loaderInterface.mjs";
+import { EXIT_PASSED, EXIT_SETUP_ERROR, EXIT_TESTS_FAILED } from "../../errors.mjs";
 
 let runInProgress = false;
 
@@ -30,18 +31,20 @@ async function runTests(configLoader: ConfigLoader, secretPath: string | undefin
     runInProgress = false;
   }
 
-  if (!result.success) {
-    throw new Error("Test execution is failed");
-  }
-
-  process.exitCode = 0;
+  process.exitCode = EXIT_CODES[result.outcome];
 }
 
+const EXIT_CODES: Record<RunOutcome, number> = {
+  passed: EXIT_PASSED,
+  failed: EXIT_TESTS_FAILED,
+  error: EXIT_SETUP_ERROR,
+};
+
 export function runNonInteractiveApp() {
-  // Default to failure: only a completed, passing run sets exit code 0. If a request promise never
+  // Default to "could not run the tests": only a completed run sets 0 or 1. If a request promise never
   // settles (e.g. axios >= 1.16.1 when an HTTPS proxy drops the tunnel), the event loop empties and
   // Node would otherwise exit 0 with no tests run.
-  process.exitCode = 1;
+  process.exitCode = EXIT_SETUP_ERROR;
   process.on("exit", () => {
     if (runInProgress) {
       console.error("\n🛑 Witcher exited before the test run finished: a request never completed or failed.");
@@ -112,7 +115,7 @@ export function runNonInteractiveApp() {
           apiKey = resolveJoystickApiKey(argv, process.env, getJoystickProfile);
         } catch (e) {
           console.error(`Error: ${e instanceof Error ? e.message : e}`);
-          return; // process.exitCode is still 1
+          return; // process.exitCode is still 2: Witcher could not run the tests
         }
         await runTests(new JoystickLoader(apiKey, argv.configId), argv.secret, argv.continueOnFailure);
       },
@@ -122,7 +125,8 @@ export function runNonInteractiveApp() {
         console.log("Error: ", msg);
       }
 
-      process.exit(1);
+      // A usage error (unknown command or option, missing argument): Witcher could not run the tests.
+      process.exit(EXIT_SETUP_ERROR);
     })
     .demandCommand(1)
     // Reject unknown commands and options, so a typo (e.g. in CI) fails instead of silently exiting 0.

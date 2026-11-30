@@ -1,3 +1,4 @@
+import { WitcherSetupError } from "../../errors.mjs";
 import pg from "pg";
 import { StandardizedDatabaseConnectionOptions } from "../../models/models.mjs";
 import DatabaseServiceInterface from "./databaseServiceInterface.mjs";
@@ -18,6 +19,16 @@ export default class Postgres implements DatabaseServiceInterface {
       config.ssl = true;
     }
     this.pool = new pg.Pool(config);
+    // Pools connect lazily: check now, so an unreachable or misconfigured database stops the run before any test
+    // unit (exit code 2) instead of failing every database check.
+    try {
+      await this.pool.query("SELECT 1");
+    } catch (e) {
+      await this.disconnect();
+      throw new WitcherSetupError(`Could not connect to the database: ${e instanceof Error ? e.message : String(e)}`, {
+        cause: e,
+      });
+    }
   }
 
   async disconnect(): Promise<void> {

@@ -92,7 +92,12 @@ const run = async (
     async () => true,
   );
   const result = await service.runTests();
-  return { success: result.success, text: output.join("\n") };
+  return {
+    success: result.outcome === "passed",
+    outcome: result.outcome,
+    report: result.report,
+    text: output.join("\n"),
+  };
 };
 
 // B3: one failing lookup or one exception in a test unit aborted the whole run, without a report.
@@ -226,15 +231,17 @@ describe("secrets for the APIs under test (S4)", () => {
   it("fails before sending any request when a test unit uses an unset environment variable", async () => {
     const before = requestCount;
     const usesUnset = unit("uses unset", {}, "/json?k=${ env.WITCHER_VAR_NOT_SET }");
-    await expect(run([unit("would run first"), usesUnset])).rejects.toThrow(
-      'Environment variable "WITCHER_VAR_NOT_SET" is not set.',
-    );
+    const { outcome, report } = await run([unit("would run first"), usesUnset]);
+    expect(outcome).toBe("error");
+    expect(report.error).toBe('Environment variable "WITCHER_VAR_NOT_SET" is not set.');
     expect(requestCount).toBe(before);
   });
 
   it("fails before sending any request when a test unit reads a variable without the WITCHER_VAR_ prefix", async () => {
     const before = requestCount;
-    await expect(run([unit("reads PATH", {}, "/json?p=${ env.PATH }")])).rejects.toThrow(/WITCHER_VAR_/);
+    const { outcome, report } = await run([unit("reads PATH", {}, "/json?p=${ env.PATH }")]);
+    expect(outcome).toBe("error");
+    expect(report.error).toMatch(/WITCHER_VAR_/);
     expect(requestCount).toBe(before);
   });
 });
@@ -329,7 +336,90 @@ describe("root config load errors (B10)", () => {
       async () => true,
     );
     const result = await service.runTests();
-    expect(result.success).toBe(false);
+    expect(result.outcome).toBe("error");
+    expect(result.report.error).toBe("ENOENT: no such file or directory, open 'missing.json'");
     expect(output.join("\n")).toContain("ENOENT: no such file or directory, open 'missing.json'");
+  });
+});
+
+// Exit codes: 1 means tests failed, 2 means Witcher could not run them. The flow controller reports which.
+describe("run outcome (exit code 2)", () => {
+  const failing = unit("fails", {
+    validation: { assertions: [{ path: "responseBody.name", assertion: "value = 'x'" }] },
+  });
+
+  it("is passed when every test unit passes, with timing in the report", async () => {
+    const { outcome, report } = await run([unit("passes")]);
+    expect(outcome).toBe("passed");
+    expect(report.success).toBe(true);
+    expect(report.error).toBeNull();
+    expect(report.startedAt).toBeInstanceOf(Date);
+    expect(report.durationMs).toBeGreaterThanOrEqual(0);
+  });
+
+  it("is failed when a test unit fails", async () => {
+    const { outcome, report } = await run([failing]);
+    expect(outcome).toBe("failed");
+    expect(report.success).toBe(false);
+    expect(report.error).toBeNull();
+  });
+
+  it("is error for an invalid test units config", async () => {
+    const { outcome, report } = await run([
+      { ...unit("typo"), validation: { statuscode: 201 } } as unknown as TestConfig,
+    ]);
+    expect(outcome).toBe("error");
+    expect(report.success).toBe(false);
+    expect(report.error).toBe("Test config validation failed.");
+  });
+
+  it("is error for an unsupported DBMS", async () => {
+    const { outcome, report } = await run([unit("passes")], {
+      setup: {
+        databaseConnectionOptions: {
+          dbms: "oracle",
+          host: "h",
+          user: "u",
+          password: "p",
+          database: "d",
+        } as unknown as SetupConfigRaw["databaseConnectionOptions"],
+      },
+    });
+    expect(outcome).toBe("error");
+    expect(report.error).toBe('Database "oracle" is not supported.');
+  });
+
+  it("is error when the database cannot be reached", async () => {
+    const { outcome, report } = await run([unit("passes")], {
+      setup: {
+        databaseConnectionOptions: {
+          dbms: "postgresql",
+          host: "127.0.0.1",
+          port: 1,
+          user: "u",
+          password: "p",
+          database: "d",
+        } as unknown as SetupConfigRaw["databaseConnectionOptions"],
+      },
+    });
+    expect(outcome).toBe("error");
+    expect(report.error).toMatch(/ECONNREFUSED|connect/);
+  });
+
+  it("still rethrows Ctrl+C at a prompt", async () => {
+    const loader: ConfigLoader = {
+      loadAndValidateRootConfig: async () => ({ testUnitsConfigs: ["units"], initialTestRunVariables: { root } }),
+      loadTestUnitsConfigs: async () => [{ testUnits: [unit("a"), unit("b")] } as TestUnitsConfigRaw],
+    };
+    const exit = Object.assign(new Error("User force closed the prompt"), { name: "ExitPromptError" });
+    const service = new TestFlowControllerService(
+      loader,
+      undefined,
+      { [Option.Interactive]: true, [Option.StopOnFailure]: false },
+      async () => {
+        throw exit;
+      },
+    );
+    await expect(service.runTests()).rejects.toBe(exit);
   });
 });

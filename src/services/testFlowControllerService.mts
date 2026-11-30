@@ -15,11 +15,19 @@ import Mysql from "./db/mysql.mjs";
 import { PROJECT_EMOJIS } from "./const/formatting.mjs";
 import fs from "node:fs";
 import { isPromptExit } from "../helpers.mjs";
+import { WitcherSetupError } from "../errors.mjs";
+import { RunReport } from "../reporting/report.mjs";
+
+const errorMessage = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 import { resolveEnvReferences } from "./envVariables.mjs";
 import { registerSecret } from "../redaction.mjs";
 
-interface TestExecutionResult {
-  success: boolean;
+export type RunOutcome = "passed" | "failed" | "error";
+
+export interface TestExecutionResult {
+  // "error": Witcher could not run the tests (exit code 2), as opposed to a test unit failing (exit code 1).
+  outcome: RunOutcome;
+  report: RunReport;
 }
 
 export class TestFlowControllerService {
@@ -31,6 +39,18 @@ export class TestFlowControllerService {
   ) {}
 
   public async runTests(): Promise<TestExecutionResult> {
+    const startedAt = new Date();
+    const finish = (outcome: RunOutcome, error: string | null = null): TestExecutionResult => ({
+      outcome,
+      report: {
+        startedAt,
+        durationMs: Date.now() - startedAt.getTime(),
+        success: outcome === "passed",
+        error,
+        tests: [],
+      },
+    });
+
     this.displayOptions();
     // Load the config file.
     let testSetupConfigParsed: SetupConfigRaw | undefined;
@@ -47,21 +67,24 @@ export class TestFlowControllerService {
       console.error("\n🤕 Oh no! There was an error loading the test setup config");
       // Say why: a missing file, invalid JSON, a rejected Joystick API key or a network error.
       if (!(e instanceof InvalidSetupConfigError)) {
-        console.error(`   ${e instanceof Error ? e.message : String(e)}`);
+        console.error(`   ${errorMessage(e)}`);
       }
 
-      return { success: false };
+      return finish("error", errorMessage(e));
     }
 
     try {
-      return { success: await this.runTestLogic(testSetupConfigParsed) };
+      return finish((await this.runTestLogic(testSetupConfigParsed)) ? "passed" : "failed");
     } catch (error) {
       // Ctrl+C at a prompt during the run is not a test error; let the CLI exit quietly.
-      if (!isPromptExit(error)) {
-        console.log("\n🤕 Oh no! There was an error running the test: ");
-        console.log(error instanceof Error ? error.message : error);
+      if (isPromptExit(error)) {
+        throw error;
       }
-      throw error;
+      // Errors inside a test unit fail that test unit (runOneTest), so anything reaching here stopped the whole
+      // run: invalid test units configs, an unset environment variable, the database, and so on.
+      console.log("\n🤕 Oh no! There was an error running the test: ");
+      console.log(errorMessage(error));
+      return finish("error", errorMessage(error));
     }
   }
 
@@ -138,10 +161,7 @@ export class TestFlowControllerService {
       } else if (standardizedDbOptions.dbms === "mysql") {
         dbService = new Mysql();
       } else {
-        console.log(`\n`);
-        console.log(`    ------------------------------------`);
-        console.log(`    🛑 Ending Test Run: Database "${standardizedDbOptions.dbms}" is not supported.`);
-        return false;
+        throw new WitcherSetupError(`Database "${standardizedDbOptions.dbms}" is not supported.`);
       }
       await dbService.connect(standardizedDbOptions);
     }

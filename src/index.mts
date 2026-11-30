@@ -5,6 +5,7 @@ import { isPromptExit } from "./helpers.mjs";
 import { runNonInteractiveApp } from "./cli-interfaces/non-interactive/runner.mjs";
 import { PROJECT_EMOJIS } from "./services/const/formatting.mjs";
 import { installConsoleRedaction } from "./redaction.mjs";
+import { EXIT_SETUP_ERROR } from "./errors.mjs";
 
 // Redact registered secrets (WITCHER_VAR_* values, the secrets file, sensitive variables) from all output.
 installConsoleRedaction();
@@ -20,6 +21,6 @@ if (process.argv.length > 2) {
       process.exit(0);
     }
     console.error(e);
-    process.exit(1);
+    process.exit(EXIT_SETUP_ERROR);
   });
 }

@@ -117,7 +117,8 @@ describe("Postgres", () => {
     const given = { ...options, sslCertificate: "dummy-ca" };
     const copy = JSON.stringify(given);
     const other = new Postgres();
-    await other.connect(given);
+    // The dummy CA cannot verify the server, so connect() now rejects; the options must be untouched either way.
+    await other.connect(given).catch(() => undefined);
     await other.disconnect();
     expect(JSON.stringify(given)).toBe(copy);
   });
