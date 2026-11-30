@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `witcher --version` printed the version of the project Witcher was installed in (the nearest `package.json`), not Witcher's.
 - When the setup config cannot be loaded, Witcher now prints why (missing file, invalid JSON, a rejected Joystick API key or a network error). It used to print only "There was an error loading the test setup config".
 - Typed variables without spaces, such as `${x:number}`, work like `${ x : number }`. Validation used to fail with "attempts to use variable before it is set".
 - A variable captured from a `null` response value no longer crashes the test unit with a `TypeError`.
