@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- Requests now time out after 30 seconds by default and fail the test unit ("Request timed out after 30000 ms."). Previously an endpoint that never answered hung the run indefinitely. Set `testRunnerOptions.requestTimeoutMs` for the run, or `endpointDetails.timeoutMs` for one test unit. `testRunnerOptions.debugResponseOptions` is no longer required when `testRunnerOptions` is set.
 - MySQL: the `mysql`/`promise-mysql` driver is replaced by `mysql2`. MySQL 8 and later now work (the old driver failed with `ER_NOT_SUPPORTED_AUTH_MODE`), but need TLS: set `ssl: true` or `sslCertificatePath`. See the README.
 - MySQL: `tablesHaveNoUnexpectedRowCountChanges` now counts only the connected database. With broad grants it also counted `mysql`, `sys` and `performance_schema`, whose counts change on their own.
 - Node.js 22.13 or newer is required (`engines.node: ">=22.13"`). Node 18 and 20 are end of life.

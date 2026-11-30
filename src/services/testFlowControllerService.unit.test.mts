@@ -125,3 +125,24 @@ describe("a failure stays inside its test unit (B3)", () => {
     expect(text).toMatch(/Failed\.+2/);
   });
 });
+
+// B4: requests had no timeout, so an endpoint that never answered hung the run (and CI) indefinitely.
+describe("request timeout (B4)", () => {
+  it("fails a request that never answers after testRunnerOptions.requestTimeoutMs", async () => {
+    const started = Date.now();
+    const { success, text } = await run([unit("hangs", {}, "/hang"), unit("still runs")], {
+      setup: { testRunnerOptions: { requestTimeoutMs: 200 } },
+    });
+    expect(success).toBe(false);
+    expect(text).toContain("Request timed out after 200 ms.");
+    expect(text).toMatch(/Successful\.+1/);
+    expect(Date.now() - started).toBeLessThan(3000);
+  });
+
+  it("uses endpointDetails.timeoutMs for that test unit", async () => {
+    const hangs = unit("hangs", {}, "/hang");
+    hangs.endpointDetails.timeoutMs = 200;
+    const { text } = await run([hangs], { setup: { testRunnerOptions: { requestTimeoutMs: 60000 } } });
+    expect(text).toContain("Request timed out after 200 ms.");
+  });
+});

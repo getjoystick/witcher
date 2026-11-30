@@ -1,4 +1,4 @@
-import TestRunnerService from "./testRunnerService.mjs";
+import TestRunnerService, { requestTimeoutMs } from "./testRunnerService.mjs";
 import { TestConfig } from "../models/models.mjs";
 
 // Variables keep the JSON type they were captured with, so they are not only strings.
@@ -108,5 +108,21 @@ describe("replaceVariables: random.number is the same throughout a test unit", (
     expect(typeof out.a).toBe("number");
     expect(out.b).toBe(out.a);
     expect(out.c).toBe(String(out.a));
+  });
+});
+
+describe("requestTimeoutMs (B4)", () => {
+  const endpoint = { method: "GET", url: "http://x", headers: {} };
+
+  it("defaults to 30 seconds", () => {
+    expect(requestTimeoutMs(endpoint, undefined)).toBe(30000);
+  });
+
+  it("uses testRunnerOptions.requestTimeoutMs", () => {
+    expect(requestTimeoutMs(endpoint, { requestTimeoutMs: 5000 })).toBe(5000);
+  });
+
+  it("prefers endpointDetails.timeoutMs", () => {
+    expect(requestTimeoutMs({ ...endpoint, timeoutMs: 100 }, { requestTimeoutMs: 5000 })).toBe(100);
   });
 });

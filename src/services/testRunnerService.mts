@@ -1,6 +1,12 @@
 import axios, { AxiosError } from "axios"; // Newer node has fetch built in, node-fetch has known issue with hanging with larger responses. Using axios for now.
 import { AxiosResponse, AxiosRequestConfig } from "axios";
-import { TestConfig, TestRunnerOptions as TestRunnerOptions, TestRunVariables } from "../models/models.mjs";
+import {
+  DebugResponseOptions,
+  EndpointDetails,
+  TestConfig,
+  TestRunnerOptions,
+  TestRunVariables,
+} from "../models/models.mjs";
 import DatabaseServiceInterface from "./db/databaseServiceInterface.mjs";
 import {
   responseLoggingAndDiagnostics,
@@ -14,11 +20,18 @@ import {
   checkTables,
 } from "../helpers.mjs";
 
+export const DEFAULT_REQUEST_TIMEOUT_MS = 30000;
+
+// The request timeout for a test unit: its own timeoutMs, else the run's requestTimeoutMs, else 30 s.
+export function requestTimeoutMs(endpointDetails: EndpointDetails, testRunnerOptions: TestRunnerOptions | undefined) {
+  return endpointDetails.timeoutMs ?? testRunnerOptions?.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
+}
+
 export default class TestRunnerService {
   // create a testRunHash string variable to use later
   public testRunVariables: TestRunVariables;
   private dbService!: DatabaseServiceInterface;
-  private testRunnerOptions: TestRunnerOptions = {
+  private testRunnerOptions: TestRunnerOptions & { debugResponseOptions: DebugResponseOptions } = {
     debugResponseOptions: {
       showBody: false,
       showHeaders: false,
@@ -41,7 +54,16 @@ export default class TestRunnerService {
     if (typeof dbService !== "undefined") this.dbService = dbService;
 
     // TODO: refactor handling of test run options with optional assignment for individual options.
-    if (typeof testRunnerOptions !== "undefined") this.testRunnerOptions = testRunnerOptions;
+    if (typeof testRunnerOptions !== "undefined") {
+      this.testRunnerOptions = {
+        ...this.testRunnerOptions,
+        ...testRunnerOptions,
+        debugResponseOptions: {
+          ...this.testRunnerOptions.debugResponseOptions,
+          ...testRunnerOptions.debugResponseOptions,
+        },
+      };
+    }
   }
 
   public async runTest(testConfigRaw: TestConfig): Promise<boolean> {
@@ -95,9 +117,11 @@ export default class TestRunnerService {
     }
 
     // Construct the API Request Config
+    const timeoutMs = requestTimeoutMs(testConfig.endpointDetails, this.testRunnerOptions);
     const requestConfig: AxiosRequestConfig = {
       method: testConfig.endpointDetails.method,
       validateStatus: null,
+      timeout: timeoutMs,
     };
 
     if (testConfig?.endpointDetails?.headers) {
@@ -112,7 +136,10 @@ export default class TestRunnerService {
     try {
       apiResponse = await axios(testConfig.endpointDetails.url, requestConfig);
     } catch (error) {
-      // TODO: improve error handling with optional keep going or stop the entire run.
+      if (axios.isAxiosError(error) && (error.code === "ECONNABORTED" || error.code === "ETIMEDOUT")) {
+        console.error(`🔗❌ Error: Request timed out after ${timeoutMs} ms.`);
+        return false;
+      }
 
       if (this.testRunnerOptions.debugResponseOptions?.showRequestErrors) {
         console.error("🔗❌ Error: Test skipped! An error occurred while attempting the API call.");

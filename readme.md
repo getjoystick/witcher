@@ -200,7 +200,9 @@ This is entry point / starting point of a test run. This should be a .json file 
     "sslCertificatePath": "./ca-certificate.cert" // OPTIONAL: If you need to use an SSL certificate. Path is relative to the root directory.
   },
   "testRunnerOptions": {
-    // OPTIONAL. All params below are optional and false by default if not set.
+    // OPTIONAL. All params below are optional.
+    "requestTimeoutMs": 30000, // OPTIONAL: fail a request that has not answered after this many milliseconds. Default 30000.
+    // OPTIONAL. All params below are false by default if not set.
     "debugResponseOptions": {
       "showRequestErrors": false, // Show the full request error (no response received).
       "showStatusCode": false, // Show the status code of the response.
@@ -367,6 +369,7 @@ You can set variables that can be used in subsequent tests using data from any p
   "endpointDetails": {
     "url": "${ endpointRoot }/product/${ productId }/widget/witcher-widget-${ random.hash }",
     "method": "POST",
+    "timeoutMs": 5000, // OPTIONAL: request timeout for this test unit in milliseconds. Overrides testRunnerOptions.requestTimeoutMs.
     "headers": {
       "Content-Type": "application/json",
       "Authorization": "Bearer ${ accessToken }"

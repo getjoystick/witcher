@@ -24,6 +24,7 @@ export const testUnitsConfigValidator = new Ajv().compile({
                 additionalProperties: true,
               },
               body: {},
+              timeoutMs: { type: "integer", minimum: 1 },
             },
             required: ["method", "url"],
           },

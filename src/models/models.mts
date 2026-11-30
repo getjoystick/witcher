@@ -21,6 +21,8 @@ export type EndpointDetails = {
   method: string;
   url: string;
   headers: { [key: string]: string };
+  // Request timeout for this test unit, in milliseconds. Overrides testRunnerOptions.requestTimeoutMs.
+  timeoutMs?: number;
   body?: unknown;
 };
 
@@ -77,7 +79,9 @@ export type DatabaseConnectionOptions = DatabaseConnectionOptionsNoCert &
 export type StandardizedDatabaseConnectionOptions = DatabaseConnectionOptionsNoCert & DatabaseConnectionSslCertificate;
 
 export type TestRunnerOptions = {
-  debugResponseOptions: DebugResponseOptions;
+  debugResponseOptions?: DebugResponseOptions;
+  // Default request timeout for every test unit, in milliseconds. Default 30000.
+  requestTimeoutMs?: number;
 };
 
 export type DebugResponseOptions = {
