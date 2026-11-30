@@ -12,6 +12,8 @@ const options = {
   [Option.StopOnFailure]: true,
 };
 
+let runInProgress = false;
+
 async function runTests(configLoader: ConfigLoader, secretPath: string | undefined) {
   const secretsLoader = secretPath !== void 0 ? () => loadAndValidateSecret(secretPath) : undefined;
 
@@ -19,14 +21,32 @@ async function runTests(configLoader: ConfigLoader, secretPath: string | undefin
     throw new Error("Attempt to prompt user in non-interactive mode");
   });
 
-  const result = await testFlowControllerService.runTests();
+  runInProgress = true;
+  let result;
+  try {
+    result = await testFlowControllerService.runTests();
+  } finally {
+    runInProgress = false;
+  }
 
   if (!result.success) {
     throw new Error("Test execution is failed");
   }
+
+  process.exitCode = 0;
 }
 
 export function runNonInteractiveApp() {
+  // Default to failure: only a completed, passing run sets exit code 0. If a request promise never
+  // settles (e.g. axios >= 1.16.1 when an HTTPS proxy drops the tunnel), the event loop empties and
+  // Node would otherwise exit 0 with no tests run.
+  process.exitCode = 1;
+  process.on("exit", () => {
+    if (runInProgress) {
+      console.error("\n🛑 Witcher exited before the test run finished: a request never completed or failed.");
+    }
+  });
+
   yargs(hideBin(process.argv))
     .command(
       "local <rootConfigPath>",
