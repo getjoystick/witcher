@@ -95,7 +95,7 @@ export const testUnitsConfigValidator = new Ajv().compile({
                   additionalProperties: false,
                 },
               },
-              // A code, or a list of codes and "NNN-NNN" ranges.
+              // A code, or a list of codes, "NNN-NNN" ranges and "Nxx" classes.
               statusCode: {
                 oneOf: [
                   { type: "integer", minimum: 100, maximum: 599 },
@@ -105,7 +105,7 @@ export const testUnitsConfigValidator = new Ajv().compile({
                     items: {
                       oneOf: [
                         { type: "integer", minimum: 100, maximum: 599 },
-                        { type: "string", pattern: "^[1-5]\\d{2}(-[1-5]\\d{2})?$" },
+                        { type: "string", pattern: "^([1-5]\\d{2}(-[1-5]\\d{2})?|[1-5][xX]{2})$" },
                       ],
                     },
                   },

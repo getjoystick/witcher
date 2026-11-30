@@ -11,6 +11,14 @@ describe("checkStatusCode (B10)", () => {
     expect(checkStatusCode(201, [201])).toBe(true);
   });
 
+  it('matches a status class written as "Nxx" or "NXX"', () => {
+    expect(checkStatusCode(503, ["5xx"])).toBe(true);
+    expect(checkStatusCode(500, ["5XX"])).toBe(true);
+    expect(checkStatusCode(599, ["5xx"])).toBe(true);
+    expect(checkStatusCode(404, ["5xx"])).toBe(false);
+    expect(checkStatusCode(201, ["4xx", "2xx"])).toBe(true);
+  });
+
   it("still matches numbers and ranges", () => {
     expect(checkStatusCode(200, 200)).toBe(true);
     expect(checkStatusCode(404, ["200-299", "400-499"])).toBe(true);

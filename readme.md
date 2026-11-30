@@ -461,7 +461,8 @@ Simply add a `"validation"` object to the Test Unit. Usage reference below.
   "validation": {
     // OPTIONAL: "statusCode"
     // If not set, will default to 200. You may have cases where non-200 is valid.
-    // A code, or a list of codes and "NNN-NNN" ranges. Valid examples: 200, [201, 204], ["201"], ["200-299"], ["400-499", "200-299"]
+    // A code, or a list of codes, "NNN-NNN" ranges and "Nxx" status classes.
+    // Valid examples: 200, [201, 204], ["201"], ["200-299"], ["2xx"], ["400-499", "200-299"], ["4xx", "5xx"]
     "statusCode": 400,
 
     // OPTIONAL: "tablesToCheck"

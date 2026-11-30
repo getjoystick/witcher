@@ -570,12 +570,17 @@ export const getUTCTimeNowString = (): string => {
   return now.toISOString().substring(0, 19) + "Z";
 };
 
-// Expected status codes: a number, or a list of codes and "NNN-NNN" ranges, e.g. [201, "204", "300-399"].
+// Expected status codes: a number, or a list of codes, "NNN-NNN" ranges and "Nxx" classes, e.g. [201, "300-399", "5xx"].
 export const checkStatusCode = (statusCode: number, expectedStatusCode: number | (string | number)[]): boolean => {
   if (typeof expectedStatusCode === "number") {
     return statusCode === expectedStatusCode;
   }
   return expectedStatusCode.some((expected) => {
+    // "5xx" is the range 500-599.
+    const statusClass = String(expected).match(/^([1-5])xx$/i);
+    if (statusClass) {
+      return Math.floor(statusCode / 100) === Number(statusClass[1]);
+    }
     const [from, to = from] = String(expected).split("-");
     return statusCode >= parseInt(from) && statusCode <= parseInt(to);
   });

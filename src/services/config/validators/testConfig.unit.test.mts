@@ -15,14 +15,16 @@ beforeEach(() => {
 afterEach(() => jest.restoreAllMocks());
 
 describe("test unit schema: statusCode (B10)", () => {
-  it.each([[200], [["200-299"]], [["201"]], [["400-499", "200-299"]], [[201, "300-399"]]])("accepts %j", (statusCode) =>
-    expect(valid(unit({ validation: { statusCode } }))).toBe(true),
+  it.each([[200], [["200-299"]], [["201"]], [["400-499", "200-299"]], [[201, "300-399"]], [["2xx"]], [["5XX", "404"]]])(
+    "accepts %j",
+    (statusCode) => expect(valid(unit({ validation: { statusCode } }))).toBe(true),
   );
 
-  // These could never match a response: "201 " or "2xx" is not a code or range, so the test always failed with
+  // These could never match a response: "201 " or "40x" is not a code, range or class, so the test always failed with
   // "Expected: 201 | Got: 201".
-  it.each([[["2xx"]], [["201 "]], [["200-"]], [[]], ["200"], [99], [600]])("rejects %j", (statusCode) =>
-    expect(valid(unit({ validation: { statusCode } }))).toBe(false),
+  it.each([[["2x"]], [["6xx"]], [["40x"]], [["201 "]], [["200-"]], [[]], ["200"], [99], [600]])(
+    "rejects %j",
+    (statusCode) => expect(valid(unit({ validation: { statusCode } }))).toBe(false),
   );
 });
 
