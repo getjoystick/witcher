@@ -2,6 +2,8 @@ import pg from "pg";
 import { StandardizedDatabaseConnectionOptions } from "../../models/models.mjs";
 import DatabaseServiceInterface from "./databaseServiceInterface.mjs";
 
+type Row = Record<string, unknown>;
+
 export default class Postgres implements DatabaseServiceInterface {
   public pool: pg.Pool | undefined;
 
@@ -65,12 +67,12 @@ export default class Postgres implements DatabaseServiceInterface {
 
   public async getRowsByFilter(
     tableName: string,
-    filter?: { [key: string]: any },
+    filter?: { [key: string]: unknown },
     schemaName?: string,
-  ): Promise<any[]> {
+  ): Promise<Row[]> {
     if (!this.pool) throw new Error("Pool is not initialized");
     let query = `SELECT * from ${this.prepareTableName(tableName, schemaName)}`;
-    const params: any[] = [];
+    const params: unknown[] = [];
     if (filter) {
       Object.keys(filter).forEach((key, index) => {
         if (index == 0) {
@@ -81,7 +83,7 @@ export default class Postgres implements DatabaseServiceInterface {
         params.push(filter[key]);
       });
     }
-    const result = await this.pool.query(query, params);
+    const result = await this.pool.query<Row>(query, params);
     return result.rows;
   }
 }
