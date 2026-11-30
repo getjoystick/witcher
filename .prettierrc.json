@@ -6,7 +6,7 @@
   "printWidth": 120,
   "overrides": [
     {
-      "files": ["*.md", ".eslintrc", "*.jsonc"],
+      "files": ["*.md", "*.jsonc"],
       "options": { "trailingComma": "none" }
     }
   ]

@@ -184,9 +184,9 @@ const validateRawAssertion = (idx: number, name: string, assertion: { path: stri
     validateAssertion(assertion.path, assertion.assertion);
   } catch (error) {
     if (error instanceof Error) {
-      throw new Error(`Test config "${name}": ${error.message}`);
+      throw new Error(`Test config "${name}": ${error.message}`, { cause: error });
     }
-    throw new Error(`Test config "${name}": ${error}`);
+    throw new Error(`Test config "${name}": ${error}`, { cause: error });
   }
 };
 
@@ -205,8 +205,8 @@ const validateRawTableToCheck = (idx: number, name: string, tableToCheck: TableT
     });
   } catch (error) {
     if (error instanceof Error) {
-      throw new Error(`Test "${name}" has invalid db table assertion: ${error.message}`);
+      throw new Error(`Test "${name}" has invalid db table assertion: ${error.message}`, { cause: error });
     }
-    throw new Error(`Test "${name}" has invalid db table row assertion: ${error}`);
+    throw new Error(`Test "${name}" has invalid db table row assertion: ${error}`, { cause: error });
   }
 };

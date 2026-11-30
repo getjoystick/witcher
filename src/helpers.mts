@@ -90,12 +90,12 @@ export class FetchUtils {
       // Remove the "responseBody" path component
       pathComponents.shift();
 
-      let value: undefined | any = undefined;
+      let value: undefined | any;
 
       try {
         value = FetchUtils.getByPath(responseBody, pathComponents);
       } catch (error) {
-        throw new Error(`No value found at '${path}'`);
+        throw new Error(`No value found at '${path}'`, { cause: error });
       }
       // If the value in undefined throw an error
       if (assertPathExists && value === undefined) {

@@ -247,8 +247,8 @@ async function promptOptions(): Promise<Options> {
 }
 
 async function promptSecrets(): Promise<SecretConfigLoader> {
-  let hasSecrets = false;
-  let listOfLocalSecrets = [];
+  let hasSecrets: boolean;
+  let listOfLocalSecrets: Awaited<ReturnType<typeof getListOfSecrets>>;
   do {
     listOfLocalSecrets = await getListOfSecrets();
 
