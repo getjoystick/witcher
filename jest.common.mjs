@@ -3,7 +3,7 @@ export default {
   testEnvironment: "node",
   preset: "ts-jest/presets/default-esm", // or other ESM presets
   extensionsToTreatAsEsm: [".ts", ".mts"],
-  moduleFileExtensions: ["ts", "mts", "js", "json"],
+  moduleFileExtensions: ["ts", "mts", "js", "mjs", "json"],
   transform: {
     "^.+\\.mts$": [
       "ts-jest",
