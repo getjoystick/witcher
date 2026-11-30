@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Every `value` and `length` assertion fails when the path has no value. Previously `value != 1`, `value >= 5` and `length > 0` passed on a missing field.
   - `length` fails on values that have no length (objects, numbers, `null`).
   - `typeof object` no longer matches arrays or `null`; use `typeof array` / `typeof null`. `typeof null` now works (it could never pass before).
+  - `tablesToCheck[].rowChecks` now run even when the table has no `expectedRowCountChange`. Previously they were skipped silently, with no output.
 
 ### Fixed
 

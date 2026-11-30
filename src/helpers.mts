@@ -193,43 +193,43 @@ export const checkTables = async (
 ): Promise<boolean> => {
   let allTablesPassed = true;
   let validateAllTables = false;
+
+  // Check every explicitly listed table. rowChecks run whether or not a row count change is also expected.
+  for (const tableToCheck of tablesToCheck ?? []) {
+    if (tableToCheck.expectedRowCountChange !== undefined) {
+      const tableCountBefore = tableCountsBefore.find((t) => t.tableName === tableToCheck.tableName);
+      if (tableCountBefore === undefined) {
+        console.error(`🗄️  ❌ Table '${tableToCheck.tableName}': no row count was recorded before the request.`);
+        allTablesPassed = false;
+      } else if (!(await checkTableRowCountDelta(tableToCheck, tableCountBefore.count, dbService))) {
+        allTablesPassed = false;
+      }
+    }
+
+    if (tableToCheck.rowChecks !== undefined && !(await checkTableRows(tableToCheck, dbService))) {
+      allTablesPassed = false;
+    }
+  }
+
+  // Tables that were counted but not listed come from tablesHaveNoUnexpectedRowCountChanges: their count must not change.
   for (const tableCountBefore of tableCountsBefore) {
-    // Has the table to check been explicitly specified?
-    const tableToCheck = tablesToCheck?.find((t) => t.tableName === tableCountBefore.tableName);
-
-    if (tableToCheck) {
-      // Check the explicitly specified table.
-
-      // Check the table count deltas are what is expected.
-      if (
-        tableToCheck?.expectedRowCountChange !== undefined &&
-        !(await checkTableRowCountDelta(tableToCheck, tableCountBefore.count, dbService))
-      ) {
-        allTablesPassed = false;
-      }
-
-      // Check if the row-level checks are what is expected.
-      if (tableToCheck?.rowChecks !== undefined && !(await checkTableRows(tableToCheck, dbService))) {
-        allTablesPassed = false;
-      }
-    } else {
-      // If there is a table that has not been specified, and it is present on tableCountBefore, it means we have tablesHaveNoUnexpectedRowCountChanges: true.
-      validateAllTables = true;
-      // Make sure that the table count delta is 0 on tables not explicitly specified.
-      if (
-        !(await checkTableRowCountDelta(
-          {
-            tableName: tableCountBefore.tableName,
-            schemaName: tableCountBefore.schemaName,
-            expectedRowCountChange: 0,
-          },
-          tableCountBefore.count,
-          dbService,
-          false,
-        ))
-      ) {
-        allTablesPassed = false;
-      }
+    if (tablesToCheck?.some((t) => t.tableName === tableCountBefore.tableName)) {
+      continue;
+    }
+    validateAllTables = true;
+    if (
+      !(await checkTableRowCountDelta(
+        {
+          tableName: tableCountBefore.tableName,
+          schemaName: tableCountBefore.schemaName,
+          expectedRowCountChange: 0,
+        },
+        tableCountBefore.count,
+        dbService,
+        false,
+      ))
+    ) {
+      allTablesPassed = false;
     }
   }
   if (validateAllTables && allTablesPassed) {
