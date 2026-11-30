@@ -1,0 +1,182 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://unpkg.com/witcher/schemas/test-units.schema.json",
+  "title": "Witcher test units config",
+  "type": "object",
+  "required": ["testUnits"],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "The JSON Schema for this file, for editors."
+    },
+    "testUnits": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "endpointDetails"],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "waitForMs": {
+            "type": "number",
+            "minimum": 0
+          },
+          "endpointDetails": {
+            "type": "object",
+            "required": ["method", "url"],
+            "properties": {
+              "method": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "headers": {
+                "type": "object",
+                "patternProperties": {
+                  "^.*$": {}
+                }
+              },
+              "body": {},
+              "timeoutMs": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "additionalProperties": false
+          },
+          "variablesToSet": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["variableName", "path"],
+              "properties": {
+                "variableName": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "sensitive": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "validation": {
+            "type": "object",
+            "properties": {
+              "assertions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["path", "assertion"],
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "assertion": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "tablesToCheck": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["tableName"],
+                  "properties": {
+                    "tableName": {
+                      "type": "string"
+                    },
+                    "schemaName": {
+                      "type": "string"
+                    },
+                    "rowChecks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "queryFilter": {
+                            "type": "object",
+                            "patternProperties": {
+                              "^.*$": {}
+                            }
+                          },
+                          "columnChecks": {
+                            "type": "object",
+                            "patternProperties": {
+                              "^.*$": {}
+                            }
+                          },
+                          "rowCountAssertion": {
+                            "type": "string"
+                          }
+                        },
+                        "anyOf": [
+                          {
+                            "required": ["columnChecks"]
+                          },
+                          {
+                            "required": ["rowCountAssertion"]
+                          },
+                          {
+                            "required": ["rowCountAssertion", "columnChecks"]
+                          }
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "expectedRowCountChange": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "statusCode": {
+                "oneOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 100,
+                    "maximum": 599
+                  },
+                  {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "oneOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 100,
+                          "maximum": 599
+                        },
+                        {
+                          "type": "string",
+                          "pattern": "^([1-5]\\d{2}(-[1-5]\\d{2})?|[1-5][xX]{2})$"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              "tablesHaveNoUnexpectedRowCountChanges": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,6 +1,6 @@
 import { fail } from "../output/testOutput.mjs";
 import axios, { AxiosError } from "axios"; // Newer node has fetch built in, node-fetch has known issue with hanging with larger responses. Using axios for now.
-import { AxiosResponse, AxiosRequestConfig } from "axios";
+import { AxiosResponse, AxiosRequestConfig, RawAxiosRequestHeaders } from "axios";
 import {
   DebugResponseOptions,
   EndpointDetails,
@@ -130,7 +130,8 @@ export default class TestRunnerService {
     };
 
     if (testConfig?.endpointDetails?.headers) {
-      requestConfig.headers = testConfig.endpointDetails.headers;
+      // The schema allows any JSON value; axios sends them as they always were.
+      requestConfig.headers = testConfig.endpointDetails.headers as RawAxiosRequestHeaders;
     }
 
     if (testConfig?.endpointDetails?.body) {

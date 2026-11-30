@@ -21,6 +21,7 @@
     "dist",
     "!dist/**/*.test.*",
     "!dist/**/*.map",
+    "schemas",
     "CHANGELOG.md"
   ],
   "engines": {
@@ -35,7 +36,8 @@
     "serve:dev": "./start-dev.sh",
     "start:test-ws-bg": "(cd ./tests/web-server && npm ci && npm run start &) && npx --yes wait-port http://127.0.0.1:5070/healthcheck  -t 20000",
     "lint": "eslint . && prettier . --check",
-    "lint-fix": "prettier . --write && eslint . --fix"
+    "lint-fix": "prettier . --write && eslint . --fix",
+    "schemas": "tsx scripts/generate-schemas.mts"
   },
   "author": "getjoystick",
   "repository": "github:getjoystick/witcher",
@@ -67,6 +69,7 @@
     "mysql2": "^3.26.0",
     "pg": "^8.9.0",
     "strip-json-comments": "^5.0.0",
+    "typebox": "^1.4.7",
     "yargs": "^18.2.0"
   },
   "overrides": {
