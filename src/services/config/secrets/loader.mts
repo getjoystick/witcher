@@ -7,7 +7,7 @@ import stripJsonComments from "strip-json-comments";
 import fs from "fs/promises";
 
 import { InvalidSetupConfigError } from "../validators/setupConfig.mjs";
-import { SecretsConfigRaw } from "src/models/models.mjs";
+import { SecretsConfigRaw } from "../../../models/models.mjs";
 
 export function getSecretsConfigDir() {
   return path.join(getLocalConfigDir(), "secrets");

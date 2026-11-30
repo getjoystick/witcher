@@ -1,4 +1,4 @@
-import { Option, Options, SecretConfigLoader } from "../cli-interfaces/interactive/chooseConfig.mjs";
+import { Option, Options, SecretConfigLoader } from "../models/options.mjs";
 import { ConfigLoader } from "./config/loaderInterface.mjs";
 import {
   DatabaseConnectionOptions,

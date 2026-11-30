@@ -1,4 +1,4 @@
-import { SetupConfigRaw, TestUnitsConfigRaw } from "src/models/models.mjs";
+import { SetupConfigRaw, TestUnitsConfigRaw } from "../../models/models.mjs";
 
 export interface ConfigLoader {
   loadAndValidateRootConfig(): Promise<SetupConfigRaw>;

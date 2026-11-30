@@ -5,7 +5,7 @@ import { jest } from "@jest/globals";
 import { TestFlowControllerService } from "./testFlowControllerService.mjs";
 import { ConfigLoader } from "./config/loaderInterface.mjs";
 import { SecretsConfigRaw, SetupConfigRaw, TestConfig, TestUnitsConfigRaw } from "../models/models.mjs";
-import { Option } from "../cli-interfaces/interactive/chooseConfig.mjs";
+import { Option } from "../models/options.mjs";
 import { clearSecrets, installConsoleRedaction } from "../redaction.mjs";
 
 // A local API for the test units: /json answers, /hang never answers.
