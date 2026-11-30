@@ -1,6 +1,7 @@
 import { TestRunConfig, promptTestRunConfig } from "./chooseConfig.mjs";
 import { select } from "@inquirer/prompts";
 import { TestFlowControllerService } from "../../services/testFlowControllerService.mjs";
+import { isPromptExit } from "../../helpers.mjs";
 
 export async function runInteractiveApp() {
   let testRunConfig: TestRunConfig | undefined;
@@ -60,11 +61,6 @@ export async function runInteractiveApp() {
 
     // eslint-disable-next-line no-constant-condition
   } while (true);
-}
-
-// @inquirer/prompts rejects with an ExitPromptError when the user presses Ctrl+C.
-export function isPromptExit(error: unknown): boolean {
-  return error instanceof Error && error.name === "ExitPromptError";
 }
 
 // Prompts user to select whether to continue the test run or not.

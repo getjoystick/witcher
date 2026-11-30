@@ -5,6 +5,11 @@ import { AxiosResponse } from "axios";
 
 type Path = (string | number)[];
 
+// @inquirer/prompts rejects with an ExitPromptError when the user presses Ctrl+C.
+export function isPromptExit(error: unknown): boolean {
+  return error instanceof Error && error.name === "ExitPromptError";
+}
+
 export const variableRegex = /\${\s*([^}\s]+)\s*}/g;
 export const variableRegexNumber = /"\${\s*([^}\s]+)\s*:\s*(number|boolean)\s*}"/g;
 export const variableRegexFullSyntax = /\${\s*([^}\s]+)(\s*:\s*(number|boolean))?\s*}/g;

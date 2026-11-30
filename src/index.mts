@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
-import { isPromptExit, runInteractiveApp } from "./cli-interfaces/interactive/runner.mjs";
+import { runInteractiveApp } from "./cli-interfaces/interactive/runner.mjs";
+import { isPromptExit } from "./helpers.mjs";
 import { runNonInteractiveApp } from "./cli-interfaces/non-interactive/runner.mjs";
 import { PROJECT_EMOJIS } from "./services/const/formatting.mjs";
 

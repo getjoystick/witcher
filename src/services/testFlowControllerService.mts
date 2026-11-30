@@ -9,6 +9,7 @@ import Postgres from "./db/postgres.mjs";
 import Mysql from "./db/mysql.mjs";
 import { PROJECT_EMOJIS } from "./const/formatting.mjs";
 import fs from "node:fs";
+import { isPromptExit } from "../helpers.mjs";
 
 interface TestExecutionResult {
   success: boolean;
@@ -44,8 +45,11 @@ export class TestFlowControllerService {
     try {
       return { success: await this.runTestLogic(testSetupConfigParsed) };
     } catch (error) {
-      console.log("\n🤕 Oh no! There was an error running the test: ");
-      console.log(error);
+      // Ctrl+C at a prompt during the run is not a test error; let the CLI exit quietly.
+      if (!isPromptExit(error)) {
+        console.log("\n🤕 Oh no! There was an error running the test: ");
+        console.log(error);
+      }
       throw error;
     }
   }
