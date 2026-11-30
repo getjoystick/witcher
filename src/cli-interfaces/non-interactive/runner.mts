@@ -85,6 +85,8 @@ export function runNonInteractiveApp() {
       process.exit(1);
     })
     .demandCommand(1)
+    // Reject unknown commands and options, so a typo (e.g. in CI) fails instead of silently exiting 0.
+    .strict()
     .help()
     .parse();
 }
