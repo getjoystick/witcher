@@ -471,6 +471,10 @@ Simply add a `"validation"` object to the Test Unit. Usage reference below.
             "assertion": "value = 'myValue'" // "value [<,>,<=,>=,=,!=] X": the value at the path must match the comparison against X.
         },
         {
+            "path": "responseBody.count",
+            "assertion": "value >= 5" // <, >, <=, >= compare numbers with numbers and strings with strings; a numeric string such as "42" is compared as a number. A missing value fails every comparison, including "!=".
+        },
+        {
             "path": "responseBody.name",
             "assertion": "value = 'Hello, ${ myVar}'" // You can use variables previously set in assertions also.
         },

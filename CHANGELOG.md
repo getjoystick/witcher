@@ -11,9 +11,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Node.js 22.13 or newer is required (`engines.node: ">=22.13"`). Node 18 and 20 are end of life.
 - Unknown commands and options now fail with `Unknown argument: ...` and exit code 1. Previously `witcher bogus` exited 0, and a mistyped option such as `--secrte` was ignored.
+- **Assertions that passed without checking anything now fail.** Suites that were green may turn red; each newly failing assertion was not testing what it claimed:
+  - `value >=`, `<=`, `>`, `<` pass only when comparing numbers with numbers or strings with strings (a numeric string such as `"42"`, as node-pg returns for `bigint`/`numeric` columns, is compared as a number). Missing values, `null`, booleans, objects, dates and non-numeric strings now fail instead of passing.
+  - Every `value` and `length` assertion fails when the path has no value. Previously `value != 1`, `value >= 5` and `length > 0` passed on a missing field.
+  - `length` fails on values that have no length (objects, numbers, `null`).
+  - `typeof object` no longer matches arrays or `null`; use `typeof array` / `typeof null`. `typeof null` now works (it could never pass before).
 
 ### Fixed
 
+- Failure messages for `>=`, `<=`, `>`, `<` described the opposite expectation (for example `value >= 5` printed "Expecting response less than 5"). A failing `typeof array` now prints a message.
 - A non-interactive run that never completes (for example, an HTTPS request through a proxy that drops the connection) now exits 1 with "Witcher exited before the test run finished". Previously it could exit 0 without running any tests.
 - Ctrl+C at any interactive prompt now exits cleanly with "Thank you! See you soon!" instead of printing a stack trace or, at "continue the test run?", being ignored.
 

@@ -362,16 +362,24 @@ export const checkAssertion = (path: string, value: any, assertion: string, prin
   if (lengthRegexMatch) {
     const operator = lengthRegexMatch[1];
     const secondValue = parseInt(lengthRegexMatch[2]);
-    return checkOperationForPath(path, value?.length, operator, secondValue, printErrorMessage);
+    if (value === undefined) {
+      return checkOperationForPath(path, value, operator, secondValue, printErrorMessage);
+    }
+    if (typeof value?.length !== "number") {
+      if (printErrorMessage) {
+        console.error(
+          `🛂 ❌ Assertion Failed for "${path}": Responded with a value that has no length. Expecting length ${operator} ${secondValue}.`,
+        );
+      }
+      return false;
+    }
+    return checkOperationForPath(path, value.length, operator, secondValue, printErrorMessage);
   }
   // check if "typeof" syntax is used using regex and if so, check that the type of the value matches the assertion
   const typeRegexMatch = assertion.match(typeAssertionRegex);
   if (typeRegexMatch) {
     const type = typeRegexMatch[1];
-    if (type === "array") {
-      return Array.isArray(value);
-    }
-    return checkOperationForPath(path, typeof value, "=", type, printErrorMessage);
+    return checkOperationForPath(path, actualType(value), "typeof", type, printErrorMessage);
   }
   // check if "value" syntax is used using regex and if so, check that the value matches the assertion
   const operatorRegexMatch = assertion.match(operatorAssertionRegex);
@@ -393,6 +401,39 @@ function assertValueComparableByOperator(path: string, value: any, operator: str
   }
 }
 
+// The type names used by "typeof" assertions: like `typeof`, but null and arrays get their own names.
+function actualType(value: unknown): string {
+  if (value === null) {
+    return "null";
+  }
+  if (Array.isArray(value)) {
+    return "array";
+  }
+  return typeof value;
+}
+
+// Ordering operators compare numbers with numbers and strings with strings. A numeric string (node-pg returns
+// bigint and numeric columns as strings) is compared as a number. Returns undefined when not comparable.
+function toOrderable(value: unknown, expected: number | string): number | string | undefined {
+  if (typeof expected === "number") {
+    if (typeof value === "number") {
+      return value;
+    }
+    if (typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value))) {
+      return Number(value);
+    }
+    return undefined;
+  }
+  return typeof value === "string" ? value : undefined;
+}
+
+const orderingExpectation: Record<string, string> = {
+  ">=": "to be at least",
+  "<=": "to be at most",
+  ">": "greater than",
+  "<": "less than",
+};
+
 // a function that asserts that path in the response matches a math operator
 function checkOperationForPath(
   path: string,
@@ -404,6 +445,13 @@ function checkOperationForPath(
   const errorMessagePrefix = `🛂 ❌ Assertion Failed for "${path}":`;
 
   assertValueComparableByOperator(path, secondValue, operator);
+  // A missing value fails every operator: e.g. "value != 1" must not pass because the field was renamed.
+  if (operator !== "exists" && operator !== "typeof" && value === undefined) {
+    if (printErrorMessage) {
+      console.error(`${errorMessagePrefix} Expecting response to have a value at this location.`);
+    }
+    return false;
+  }
   switch (operator) {
     case "exists":
       if (value === undefined) {
@@ -414,43 +462,36 @@ function checkOperationForPath(
       }
       break;
     case ">=":
-      if (value < secondValue) {
-        if (printErrorMessage) {
-          console.error(`${errorMessagePrefix} Responded with ${value}. Expecting response less than ${secondValue}.`);
-        }
-        return false;
-      }
-      break;
     case "<=":
-      if (value > secondValue) {
-        if (printErrorMessage) {
-          console.error(
-            `${errorMessagePrefix} Responded with ${value}. Expecting response greater than ${secondValue}.`,
-          );
-        }
-        return false;
-      }
-      break;
     case ">":
-      if (value <= secondValue) {
+    case "<": {
+      const actual = toOrderable(value, secondValue);
+      if (actual === undefined) {
         if (printErrorMessage) {
           console.error(
-            `${errorMessagePrefix} Responded with ${value}. Expecting response less than or equal to ${secondValue}.`,
+            `${errorMessagePrefix} Responded with ${JSON.stringify(value)} (${actualType(value)}), which cannot be compared with ${secondValue} using ${operator}.`,
+          );
+        }
+        return false;
+      }
+      const passed =
+        operator === ">="
+          ? actual >= secondValue
+          : operator === "<="
+            ? actual <= secondValue
+            : operator === ">"
+              ? actual > secondValue
+              : actual < secondValue;
+      if (!passed) {
+        if (printErrorMessage) {
+          console.error(
+            `${errorMessagePrefix} Responded with ${value}. Expecting response ${orderingExpectation[operator]} ${secondValue}.`,
           );
         }
         return false;
       }
       break;
-    case "<":
-      if (value >= secondValue) {
-        if (printErrorMessage) {
-          console.error(
-            `${errorMessagePrefix} Responded with ${value}. Expecting response greater than or equal ${secondValue}.`,
-          );
-        }
-        return false;
-      }
-      break;
+    }
     case "=":
       if (value !== secondValue) {
         if (printErrorMessage) {
