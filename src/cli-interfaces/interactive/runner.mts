@@ -50,12 +50,21 @@ export async function runInteractiveApp() {
     try {
       await testFlowControllerService.runTests();
     } catch (e) {
-      // Intentionally blank.
+      // Ctrl+C inside a prompt during the run (e.g. "continue the test run?") must exit, not loop.
+      if (isPromptExit(e)) {
+        throw e;
+      }
+      // Otherwise intentionally blank.
       // Errors is already displayed by `runTests` – the next iteration will prompt the user to continue.
     }
 
     // eslint-disable-next-line no-constant-condition
   } while (true);
+}
+
+// @inquirer/prompts rejects with an ExitPromptError when the user presses Ctrl+C.
+export function isPromptExit(error: unknown): boolean {
+  return error instanceof Error && error.name === "ExitPromptError";
 }
 
 // Prompts user to select whether to continue the test run or not.
