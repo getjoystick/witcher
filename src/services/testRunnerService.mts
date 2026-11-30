@@ -1,3 +1,4 @@
+import { errorMessage } from "../errors.mjs";
 import { fail } from "../output/testOutput.mjs";
 import axios, { AxiosError } from "axios"; // Newer node has fetch built in, node-fetch has known issue with hanging with larger responses. Using axios for now.
 import { AxiosResponse, AxiosRequestConfig, RawAxiosRequestHeaders } from "axios";
@@ -157,7 +158,7 @@ export default class TestRunnerService {
             fail(`🔗❌ Response status: ${error.response.status}`);
           }
         } else {
-          fail(`🔗❌ ${error instanceof Error ? error.message : String(error)}`);
+          fail(`🔗❌ ${errorMessage(error)}`);
         }
         return false;
       }
@@ -206,10 +207,7 @@ export default class TestRunnerService {
         try {
           await setTestRunVariablesFromResponse(this.testRunVariables, testConfig.variablesToSet, apiResponse);
         } catch (e) {
-          fail(
-            `❌❌❌ Error: ${testConfig.name} - Variable Setting Failed! ${e instanceof Error ? e.message : String(e)}`,
-            "info",
-          );
+          fail(`❌❌❌ Error: ${testConfig.name} - Variable Setting Failed! ${errorMessage(e)}`, "info");
           success = false;
         }
       }
@@ -242,7 +240,7 @@ export default class TestRunnerService {
             success = false;
           }
         } catch (e) {
-          fail(`🛂 ❌ Assertion Failed for "${assertion.path}": ${e instanceof Error ? e.message : e}`);
+          fail(`🛂 ❌ Assertion Failed for "${assertion.path}": ${errorMessage(e)}`);
           success = false;
         }
       }

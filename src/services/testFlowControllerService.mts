@@ -17,19 +17,15 @@ import Mysql from "./db/mysql.mjs";
 import { PROJECT_EMOJIS } from "./const/formatting.mjs";
 import fs from "node:fs";
 import { isPromptExit } from "../helpers.mjs";
-import { WitcherSetupError } from "../errors.mjs";
+import { errorMessage, WitcherSetupError } from "../errors.mjs";
 import { RunReport, TestOutcome } from "../reporting/report.mjs";
 import { startRecording, stopRecording } from "../output/testOutput.mjs";
 
-// The message of an error; for a config validation error, followed by what is wrong (e.g. the unknown key).
-const errorMessage = (e: unknown): string => {
-  if (e instanceof InvalidSetupConfigError && e.errors?.length) {
-    return `${e.message.replace(/\.$/, "")}: ${e.errors.map((error) => error.trim()).join("; ")}`;
-  }
-  return e instanceof Error ? e.message : String(e);
-};
 import { resolveEnvReferences } from "./envVariables.mjs";
 import { registerSecretValues } from "../redaction.mjs";
+
+// Milliseconds since a performance.now() timestamp, to the microsecond.
+const elapsedMs = (started: number): number => Math.round((performance.now() - started) * 1000) / 1000;
 
 export type RunOutcome = "passed" | "failed" | "error";
 
@@ -55,29 +51,37 @@ export class TestFlowControllerService {
   private inFlight: { name: string; suite: string; started: number } | undefined;
   private notStarted: { name: string; suite: string }[] = [];
 
-  // The report so far, for a run that is ending before runTests() returns.
-  public getPartialReport(error: string): RunReport {
+  private buildReport(success: boolean, error: string | null, unfinished: TestOutcome[] = []): RunReport {
     return {
       startedAt: this.startedAt,
       durationMs: Date.now() - this.startedAt.getTime(),
-      success: false,
+      success,
       error,
-      tests: [
-        ...this.outcomes,
-        ...(this.inFlight
-          ? [
-              {
-                name: this.inFlight.name,
-                suite: this.inFlight.suite,
-                status: "failed" as const,
-                durationMs: Math.round((performance.now() - this.inFlight.started) * 1000) / 1000,
-                failures: [`Did not finish: ${error}`],
-              },
-            ]
-          : []),
-        ...this.notStarted.map((test) => ({ ...test, status: "skipped" as const, durationMs: 0, failures: [] })),
-      ],
+      tests: [...this.outcomes, ...unfinished],
     };
+  }
+
+  // The report so far, for a run that is ending before runTests() returns: the test unit in flight counts as
+  // failed, the ones not started as skipped.
+  public getPartialReport(error: string): RunReport {
+    const inFlight: TestOutcome[] = this.inFlight
+      ? [
+          {
+            name: this.inFlight.name,
+            suite: this.inFlight.suite,
+            status: "failed",
+            durationMs: elapsedMs(this.inFlight.started),
+            failures: [`Did not finish: ${error}`],
+          },
+        ]
+      : [];
+    const notStarted: TestOutcome[] = this.notStarted.map((test) => ({
+      ...test,
+      status: "skipped",
+      durationMs: 0,
+      failures: [],
+    }));
+    return this.buildReport(false, error, [...inFlight, ...notStarted]);
   }
 
   public async runTests(): Promise<TestExecutionResult> {
@@ -88,13 +92,7 @@ export class TestFlowControllerService {
     this.notStarted = [];
     const finish = (outcome: RunOutcome, error: string | null = null): TestExecutionResult => ({
       outcome,
-      report: {
-        startedAt,
-        durationMs: Date.now() - startedAt.getTime(),
-        success: outcome === "passed",
-        error,
-        tests: [...this.outcomes],
-      },
+      report: this.buildReport(outcome === "passed", error),
     });
 
     this.displayOptions();
@@ -282,7 +280,7 @@ export class TestFlowControllerService {
           name: testConfig.name,
           suite: suites[index],
           status: "failed",
-          durationMs: Math.round((performance.now() - started) * 1000) / 1000,
+          durationMs: elapsedMs(started),
           failures,
         });
       }
@@ -326,7 +324,7 @@ export class TestFlowControllerService {
       if (isPromptExit(e)) {
         throw e;
       }
-      fail(`❌❌❌ Error: ${testConfig.name} - ${e instanceof Error ? e.message : e}`);
+      fail(`❌❌❌ Error: ${testConfig.name} - ${errorMessage(e)}`);
       return false;
     }
   }

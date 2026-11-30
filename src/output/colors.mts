@@ -28,3 +28,11 @@ export function isColorEnabled(): boolean {
 export function colorize(text: string, style: ColorStyle): string {
   return colorEnabled ? `${CODES[style]}${text}${RESET}` : text;
 }
+
+// eslint-disable-next-line no-control-regex
+const ANSI_CODES = /\x1b\[[0-9;]*m/g;
+
+// Removes colour codes anywhere in the text (for report files and recorded failures).
+export function stripAnsi(text: string): string {
+  return text.replace(ANSI_CODES, "");
+}

@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
-import { colorize, detectColorSupport, isColorEnabled, setColorEnabled } from "./colors.mjs";
+import { afterEach, beforeEach, describe, expect, it, test } from "@jest/globals";
+import { colorize, detectColorSupport, isColorEnabled, setColorEnabled, stripAnsi } from "./colors.mjs";
 
 describe("colorize", () => {
   let initial: boolean;
@@ -43,5 +43,12 @@ describe("detectColorSupport", () => {
 
   test("is on for a TTY without NO_COLOR", () => {
     expect(detectColorSupport({}, true)).toBe(true);
+  });
+});
+
+describe("stripAnsi", () => {
+  it("removes colour codes anywhere in the text", () => {
+    expect(stripAnsi("Got \x1b[36;1m503\x1b[0m, \x1b[31mred\x1b[0m")).toBe("Got 503, red");
+    expect(stripAnsi("plain")).toBe("plain");
   });
 });

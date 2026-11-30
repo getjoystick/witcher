@@ -1,7 +1,8 @@
+import { jest } from "@jest/globals";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { EXITED_EARLY_MESSAGE, reportOnExit, resolveReportOptions, writeReport } from "./reportOptions.mjs";
+import { EXITED_EARLY_MESSAGE, tryWriteReport, resolveReportOptions, writeReport } from "./reportOptions.mjs";
 import { WitcherSetupError } from "../../errors.mjs";
 import { RunReport } from "../../reporting/report.mjs";
 import { WITCHER_VERSION } from "../../version.mjs";
@@ -57,10 +58,10 @@ describe("writeReport", () => {
   });
 });
 
-describe("reportOnExit", () => {
+describe("tryWriteReport", () => {
   it("writes the partial report with the exited-early error", () => {
     const out = path.join(dir, "w.json");
-    reportOnExit(() => ({ ...report, success: false, error: EXITED_EARLY_MESSAGE }), {
+    tryWriteReport(() => ({ ...report, success: false, error: EXITED_EARLY_MESSAGE }), {
       format: "json",
       outputPath: out,
     });
@@ -69,9 +70,16 @@ describe("reportOnExit", () => {
     expect(written.tests).toHaveLength(1);
   });
 
-  it("does nothing without report options, and never throws", () => {
-    expect(() => reportOnExit(() => report, undefined)).not.toThrow();
-    expect(() => reportOnExit(() => report, { format: "json", outputPath: path.join(dir) })).not.toThrow();
+  it("never throws: returns false (and prints why) when the report cannot be written", () => {
+    const errors: unknown[] = [];
+    jest.spyOn(console, "error").mockImplementation((m: unknown) => void errors.push(m));
+    expect(tryWriteReport(() => report, { format: "json", outputPath: path.join(dir) })).toBe(false);
+    expect(String(errors[0])).toMatch(/^Error: Could not write the report to /);
+    jest.restoreAllMocks();
+  });
+
+  it("returns true when written", () => {
+    expect(tryWriteReport(() => report, { format: "json", outputPath: path.join(dir, "ok.json") })).toBe(true);
   });
 });
 

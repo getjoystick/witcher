@@ -8,17 +8,11 @@ import JoystickLoader from "../../services/config/joystick/loader.mjs";
 import { resolveJoystickApiKey } from "../../services/config/joystick/apiKey.mjs";
 import { getJoystickProfile } from "../../services/config/joystick/profileStorage.mjs";
 import { ConfigLoader } from "../../services/config/loaderInterface.mjs";
-import { EXIT_PASSED, EXIT_SETUP_ERROR, EXIT_TESTS_FAILED } from "../../errors.mjs";
+import { errorMessage, EXIT_PASSED, EXIT_SETUP_ERROR, EXIT_TESTS_FAILED } from "../../errors.mjs";
 import { RunReport } from "../../reporting/report.mjs";
 import { setColorEnabled } from "../../output/colors.mjs";
 import { WITCHER_VERSION } from "../../version.mjs";
-import {
-  EXITED_EARLY_MESSAGE,
-  ReportOptions,
-  reportOnExit,
-  resolveReportOptions,
-  writeReport,
-} from "./reportOptions.mjs";
+import { EXITED_EARLY_MESSAGE, ReportOptions, resolveReportOptions, tryWriteReport } from "./reportOptions.mjs";
 
 let runInProgress = false;
 // For the exit handler: the run in progress and where its report goes.
@@ -33,17 +27,9 @@ type RunArgs = {
   color: boolean;
 };
 
-const errorMessage = (e: unknown): string => (e instanceof Error ? e.message : String(e));
-
 // Writes the report if one was asked for. Failing to write it is a setup error (exit code 2).
 function writeRequestedReport(report: RunReport) {
-  if (reportOptions === undefined) {
-    return;
-  }
-  try {
-    writeReport(report, reportOptions);
-  } catch (e) {
-    console.error(`Error: ${errorMessage(e)}`);
+  if (reportOptions !== undefined && !tryWriteReport(() => report, reportOptions)) {
     process.exitCode = EXIT_SETUP_ERROR;
   }
 }
@@ -111,8 +97,8 @@ export function runNonInteractiveApp() {
       console.error(`\n🛑 ${EXITED_EARLY_MESSAGE}`);
       // Synchronous, so it works in an exit handler. Exit code stays 2.
       const run = activeRun;
-      if (run) {
-        reportOnExit(() => run.getPartialReport(EXITED_EARLY_MESSAGE), reportOptions);
+      if (run && reportOptions) {
+        tryWriteReport(() => run.getPartialReport(EXITED_EARLY_MESSAGE), reportOptions);
       }
     }
   });

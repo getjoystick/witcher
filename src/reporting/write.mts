@@ -1,24 +1,23 @@
 import fs from "node:fs";
 import path from "node:path";
+import { stripAnsi } from "../output/colors.mjs";
 import { redact } from "../redaction.mjs";
 import { toJsonReport } from "./json.mjs";
 import { toJUnitXml } from "./junit.mjs";
 import type { ReporterFormat, RunReport } from "./report.mjs";
 
-// eslint-disable-next-line no-control-regex
-const ANSI_CODES = /\x1b\[[0-9;]*m/g;
 // Secrets are redacted and colour codes removed from every string, so report files hold neither. Returns a copy.
-const clean = (text: string): string => redact(text.replace(ANSI_CODES, ""));
+const sanitizeForReport = (text: string): string => redact(stripAnsi(text));
 
 function redactReport(report: RunReport): RunReport {
   return {
     ...report,
-    error: report.error === null ? null : clean(report.error),
+    error: report.error === null ? null : sanitizeForReport(report.error),
     tests: report.tests.map((test) => ({
       ...test,
-      name: clean(test.name),
-      suite: clean(test.suite),
-      failures: test.failures.map(clean),
+      name: sanitizeForReport(test.name),
+      suite: sanitizeForReport(test.suite),
+      failures: test.failures.map(sanitizeForReport),
     })),
   };
 }

@@ -1,4 +1,4 @@
-import { WitcherSetupError } from "../../errors.mjs";
+import { errorMessage, WitcherSetupError } from "../../errors.mjs";
 import mysql from "mysql2/promise";
 import { StandardizedDatabaseConnectionOptions } from "../../models/models.mjs";
 import DatabaseServiceInterface from "./databaseServiceInterface.mjs";
@@ -27,7 +27,7 @@ export default class Mysql implements DatabaseServiceInterface {
       await this.pool.query("SELECT 1");
     } catch (e) {
       await this.disconnect();
-      throw new WitcherSetupError(`Could not connect to the database: ${e instanceof Error ? e.message : String(e)}`, {
+      throw new WitcherSetupError(`Could not connect to the database: ${errorMessage(e)}`, {
         cause: e,
       });
     }
