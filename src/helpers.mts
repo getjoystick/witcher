@@ -49,8 +49,8 @@ export class FetchUtils {
     const type = path.startsWith("responseHeader")
       ? "responseHeader"
       : path.startsWith("responseBody")
-      ? "responseBody"
-      : null;
+        ? "responseBody"
+        : null;
 
     if (type === "responseHeader") {
       const parts = path.split(".");
