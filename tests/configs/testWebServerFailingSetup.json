@@ -1,0 +1,6 @@
+{
+  "testUnitsConfigs": ["testWebServerFailingUnits.json"],
+  "initialTestRunVariables": {
+    "endpointRoot": "http://localhost:5070"
+  }
+}

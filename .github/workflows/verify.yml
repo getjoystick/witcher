@@ -3,53 +3,98 @@ name: Verify build
 on:
   push:
 
+permissions:
+  contents: read
+
 jobs:
-  verification:
-    name: "Verify build (lint + build + tests)"
+  lint:
+    name: "Lint"
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
-      - uses: actions/setup-node@v3
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 18
-      - name: Run CI
+          node-version: 24
+          cache: npm
+      - name: Install dependencies
         run: npm ci
       - name: Run Lint
         run: npm run lint
+
+  verification:
+    name: "Build + tests (Node ${{ matrix.node }})"
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24, 26]
+    services:
+      mysql:
+        image: mysql:5.7
+        env:
+          MYSQL_DATABASE: dbname
+          MYSQL_USER: user
+          MYSQL_PASSWORD: password
+          MYSQL_ROOT_PASSWORD: password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping --host=127.0.0.1 --user=user --password=password --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
       - name: Run Build
         run: npm run build
-
-      - name: Shutdown pre-installed Ubuntu MySQL
-        run: sudo service mysql stop
-      - name: Run MySQL server for running test
-        uses: mirromutth/mysql-action@v1.1
-        with:
-          mysql version: "5.7"
-          mysql database: "dbname"
-          mysql user: "user"
-          mysql password: "password"
-      - name: Wait for MySQL
-        run: |
-          while ! mysqladmin ping --host=127.0.0.1 --password=password --user=user --silent; do
-            sleep 1
-          done
       - name: Run Test
         run: npm run test
+
   e2e-verification:
-    name: "Verify CLI tool E2E"
+    name: "CLI E2E (Node ${{ matrix.node }})"
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24, 26]
     steps:
-      - uses: actions/checkout@v3
-      - uses: actions/setup-node@v3
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 18
-      - name: Run CI
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            tests/web-server/package-lock.json
+      - name: Install dependencies
         run: npm ci
-      - name: Run Lint
-        run: npm run lint
       - name: Run Build
         run: npm run build
       - name: Run test web-server
         run: npm run start:test-ws-bg
-      - name: Run E2E
+      - name: Run E2E (passing suite exits 0)
         run: node . local ./tests/configs/testWebServerSetup.json
+      - name: Run E2E (failing suite exits 1)
+        run: |
+          set +e
+          node . local ./tests/configs/testWebServerFailingSetup.json
+          code=$?
+          if [ "$code" -ne 1 ]; then
+            echo "::error::Expected exit code 1 for a failing suite, got $code"
+            exit 1
+          fi
+      - name: Run E2E (unknown command exits 1)
+        run: |
+          set +e
+          node . bogus
+          code=$?
+          if [ "$code" -ne 1 ]; then
+            echo "::error::Expected exit code 1 for an unknown command, got $code"
+            exit 1
+          fi

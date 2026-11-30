@@ -34,7 +34,7 @@ Witcher is a lightweight and easy to maintain API tester that is configuration d
 
 # Prerequisites
 
-- Node.js 18.0 or higher
+- Node.js 22.13 or higher
 - `npm`
 
 # Installation
