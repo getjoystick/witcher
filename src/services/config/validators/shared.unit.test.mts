@@ -59,4 +59,31 @@ describe("DB connection options test", () => {
       expect(result).toBeFalsy();
     });
   });
+
+  describe("`ssl` option", () => {
+    const base = {
+      dbms: "postgresql",
+      host: "...",
+      database: "...",
+      user: "...",
+      password: "...",
+    };
+
+    it.each([true, false])("should allow ssl: %s", (ssl) => {
+      expect(validate({ ...base, ssl })).toBeTruthy();
+      expect(validate.errors).toBeNull();
+    });
+
+    it("should allow ssl: true together with a certificate", () => {
+      expect(validate({ ...base, ssl: true, sslCertificatePath: "ca.crt" })).toBeTruthy();
+    });
+
+    it.each(["sslCertificate", "sslCertificatePath"])("should disallow ssl: false together with %s", (key) => {
+      expect(validate({ ...base, ssl: false, [key]: "ca" })).toBeFalsy();
+    });
+
+    it("should disallow a non-boolean ssl", () => {
+      expect(validate({ ...base, ssl: "require" })).toBeFalsy();
+    });
+  });
 });

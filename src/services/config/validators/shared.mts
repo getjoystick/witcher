@@ -11,12 +11,21 @@ export const databaseConnectionOptionsValidator: AnySchema = {
     database: { type: "string" },
     sslCertificate: { type: "string" },
     sslCertificatePath: { type: "string" },
+    ssl: { type: "boolean" },
   },
   required: ["dbms", "host", "user", "password", "database"],
   allOf: [
     {
       not: {
         anyOf: [{ required: ["sslCertificate", "sslCertificatePath"] }],
+      },
+    },
+    {
+      // ssl: false contradicts a CA certificate, which always enables TLS.
+      not: {
+        required: ["ssl"],
+        properties: { ssl: { const: false } },
+        anyOf: [{ required: ["sslCertificate"] }, { required: ["sslCertificatePath"] }],
       },
     },
   ],

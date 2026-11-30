@@ -196,6 +196,7 @@ This is entry point / starting point of a test run. This should be a .json file 
     "user": "YOUR DB USER NAME",
     "password": "YOUR DB PASSWORD",
     "database": "YOUR DB NAME",
+    "ssl": true, // OPTIONAL: true requires TLS and verifies the server certificate against the system's trusted CAs (or against sslCertificatePath when given). false disables TLS. If not set, TLS is used only when a certificate is given.
     "sslCertificatePath": "./ca-certificate.cert" // OPTIONAL: If you need to use an SSL certificate. Path is relative to the root directory.
   },
   "testRunnerOptions": {
@@ -229,6 +230,7 @@ This file should be in the `./secrets` folder with the `.json` extension.
     "user": "YOUR DB USER NAME",
     "password": "YOUR DB PASSWORD",
     "database": "YOUR DB NAME",
+    "ssl": true, // OPTIONAL: true requires TLS and verifies the server certificate against the system's trusted CAs (or against sslCertificatePath when given). false disables TLS. If not set, TLS is used only when a certificate is given.
     "sslCertificatePath": "./ca-certificate.cert" // OPTIONAL: If you need to use an SSL certificate. Path is relative to the /secrets directory.
   }
 }

@@ -6,10 +6,14 @@ export default class Postgres implements DatabaseServiceInterface {
   public pool: pg.Pool | undefined;
 
   async connect(databaseConnectionOptions: StandardizedDatabaseConnectionOptions): Promise<void> {
-    const { host, port, user, password, database, sslCertificate } = databaseConnectionOptions;
+    const { host, port, user, password, database, ssl, sslCertificate } = databaseConnectionOptions;
     const config: pg.PoolConfig = { host, port, user, password, database };
     if (sslCertificate) {
+      // TLS, verifying the server certificate against the given CA.
       config.ssl = { ca: sslCertificate };
+    } else if (ssl) {
+      // TLS, verifying the server certificate against the system's trusted CAs.
+      config.ssl = true;
     }
     this.pool = new pg.Pool(config);
   }

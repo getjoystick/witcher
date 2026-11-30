@@ -66,6 +66,26 @@ jobs:
         run: npm ci
       - name: Run Build
         run: npm run build
+      - name: Start PostgreSQL with TLS (throwaway test CA)
+        run: |
+          dir="$RUNNER_TEMP/pg-tls"
+          mkdir -p "$dir" && cd "$dir"
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.crt -days 1 -subj "/CN=witcher-test-ca"
+          openssl req -newkey rsa:2048 -nodes -keyout server.key -out server.csr -subj "/CN=localhost"
+          printf "subjectAltName=DNS:localhost,IP:127.0.0.1\n" > san.ext
+          openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out server.crt -days 1 -extfile san.ext
+          docker run -d --name pg-tls -p 5433:5432 \
+            -e POSTGRES_USER=user -e POSTGRES_PASSWORD=password -e POSTGRES_DB=dbname \
+            -v "$dir:/certs:ro" --entrypoint bash postgres:17 -c \
+            'cp /certs/server.key /tmp/server.key && chown postgres /tmp/server.key && chmod 600 /tmp/server.key && exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/certs/server.crt -c ssl_key_file=/tmp/server.key'
+          for _ in $(seq 1 60); do
+            docker exec pg-tls pg_isready -U user -d dbname -h 127.0.0.1 >/dev/null 2>&1 && break
+            sleep 1
+          done
+          sleep 2
+          test "$(docker exec pg-tls psql -U user -d dbname -tAc 'show ssl')" = "on"
+          echo "WITCHER_IT_PG_TLS_PORT=5433" >> "$GITHUB_ENV"
+          echo "WITCHER_IT_PG_TLS_CA=$dir/ca.crt" >> "$GITHUB_ENV"
       - name: Run Test
         run: npm run test
 

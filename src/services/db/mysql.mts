@@ -7,11 +7,13 @@ export default class Mysql implements DatabaseServiceInterface {
   public pool: Pool | undefined;
 
   async connect(databaseConnectionOptions: StandardizedDatabaseConnectionOptions): Promise<void> {
-    const config: PoolConfig = databaseConnectionOptions;
-    if (databaseConnectionOptions.sslCertificate) {
-      config.ssl = {
-        ca: databaseConnectionOptions.sslCertificate,
-      };
+    const { host, port, user, password, database, ssl, sslCertificate } = databaseConnectionOptions;
+    if (ssl && !sslCertificate) {
+      throw new Error("The ssl option is not supported for MySQL yet. Use sslCertificate or sslCertificatePath.");
+    }
+    const config: PoolConfig = { host, port, user, password, database };
+    if (sslCertificate) {
+      config.ssl = { ca: sslCertificate };
     }
     this.pool = await createPool(config);
   }
