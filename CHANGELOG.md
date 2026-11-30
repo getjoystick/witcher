@@ -41,6 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- The saved Joystick profile (`~/.witcher/.joystick.json`), which holds Joystick API keys, is now readable only by its owner: the directory is `0700` and the file `0600`. Existing profiles are tightened the next time Witcher reads them; they were created world-readable (`0755`/`0644`).
 - New `databaseConnectionOptions.ssl` option. `ssl: true` requires TLS and verifies the server certificate against the system's trusted CAs (or the given `sslCertificate`/`sslCertificatePath`); `ssl: false` disables TLS. Without it, behaviour is unchanged: TLS only when a certificate is given. Supported for PostgreSQL and MySQL.
 - Table, schema and column names from test configs are now escaped (PostgreSQL and MySQL). A crafted table name could run arbitrary SQL with the credentials from the secrets file (reproduced: a table name ending in `"; DROP TABLE victim; --` dropped the table). Column names in `queryFilter` could rewrite the `WHERE` clause.
 - Dependencies updated: axios 1.3.4 → 1.21.1, follow-redirects 1.15.2 → 1.16.3, form-data 4.0.0 → 4.0.6, crypto-js 4.1.1 → 4.2.0, @inquirer/prompts 2 → 8. `npm audit --omit=dev` reports 0 vulnerabilities (was 9, including 2 critical).

@@ -125,7 +125,7 @@ Otherwise, you can install `witcher` globally with `npm i -g witcher` which will
 - For the first time, you'll be requested to name the environment and specify the API key. You can find the API key in the settings of the environment on Joystick.
 - Paste the `ContentID` of the root config created in the first-time setup step
 - Optionally select secrets from `./secrets` folder
-- The environment info is stored locally (`homeDirectory + "/.witcher/.joystick.json"`) so when you run `witcher` again, you can select an existing profile.
+- The environment info is stored locally (`homeDirectory + "/.witcher/.joystick.json"`) so when you run `witcher` again, you can select an existing profile. The file contains your API keys, so Witcher keeps it readable only by you (the directory is `0700`, the file `0600`).
 
 # Running in CI environment (non-interactive mode)
 
