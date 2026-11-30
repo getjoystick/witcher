@@ -35,7 +35,17 @@ export type SetupConfigRaw = Static<typeof SetupConfigSchema>;
 
 export type DatabaseConnectionOptions = Static<typeof DatabaseConnectionOptionsSchema>;
 
-export type StandardizedDatabaseConnectionOptions = Omit<DatabaseConnectionOptions, "sslCertificatePath">;
+// The connection options after a certificate path has been read into sslCertificate.
+export type StandardizedDatabaseConnectionOptions = {
+  dbms: "postgresql" | "mysql";
+  host: string;
+  port?: number;
+  ssl?: boolean;
+  user: string;
+  password: string;
+  database: string;
+  sslCertificate?: string;
+};
 
 export type TestRunnerOptions = Static<typeof TestRunnerOptionsSchema>;
 

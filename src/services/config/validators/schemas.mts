@@ -2,6 +2,8 @@ import { Type, TSchema } from "typebox";
 
 // M3: the config schemas, written once. The Ajv validators compile these, the config types in models.mts are
 // Static<> of them, and `npm run schemas` writes them to schemas/*.json for editors.
+// Properties are declared in the original order: Ajv reports the first error it finds, so the order decides which
+// error a user sees.
 // Keywords TypeBox has no native form for (oneOf, enum with type, not/required rules) are passed as raw fragments,
 // so validation and Ajv's error messages stay as they were.
 
@@ -156,10 +158,10 @@ export const StatusCodeSchema = Type.Unsafe<number | (string | number)[]>({
 
 export const ValidationSchema = Type.Object(
   {
+    assertions: Type.Optional(Type.Array(AssertionSchema)),
+    tablesToCheck: Type.Optional(Type.Array(TableToCheckSchema)),
     // Optional. If not present, then expecting 200.
     statusCode: Type.Optional(StatusCodeSchema),
-    tablesToCheck: Type.Optional(Type.Array(TableToCheckSchema)),
-    assertions: Type.Optional(Type.Array(AssertionSchema)),
     tablesHaveNoUnexpectedRowCountChanges: Type.Optional(Type.Boolean()),
   },
   { additionalProperties: false },

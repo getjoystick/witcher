@@ -334,7 +334,7 @@ This is one Test Unit. It goes inside the "testUnits" array of the Test Units co
 
 ## Editor Autocompletion
 
-Witcher ships a JSON Schema for each kind of config file. Add a `"$schema"` key at the top of a config to get autocompletion, descriptions and validation as you type in VS Code, JetBrains IDEs and other editors that support JSON Schema. Witcher ignores this key when it runs.
+Witcher ships a JSON Schema for each kind of config file. Add a `"$schema"` key at the top of a config to get autocompletion and validation as you type in VS Code, JetBrains IDEs and other editors that support JSON Schema. Witcher ignores this key when it runs.
 
 If `witcher` is installed in your project (`npm i -D witcher`), point at the files in `node_modules`:
 

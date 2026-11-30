@@ -2,7 +2,7 @@ import Ajv, { ValidateFunction } from "ajv";
 import setupConfigValidator from "./setupConfig.mjs";
 import { secretsConfigValidator } from "./secretsConfig.mjs";
 import { testUnitsConfigValidator } from "./testConfig.mjs";
-import { databaseConnectionOptionsValidator } from "./shared.mjs";
+import { databaseConnectionOptionsValidator, formatValidationError } from "./shared.mjs";
 
 // M3: pins what the config validators accept and reject, so the schemas can be rewritten without changing behaviour.
 // Each case is [description, input, expected]; for an unknown key, expected is "unknown:<key>", which also pins the
@@ -270,5 +270,15 @@ describe("Config schema characterization (M3)", () => {
 
   describe("test units config", () => {
     it.each(testUnitsCases)("%s", (_description, input, expected) => check(testUnitsConfigValidator, input, expected));
+  });
+});
+
+// Ajv stops at the first error, and the loaders print it: property order decides which one a user sees.
+describe("First error reported (M3)", () => {
+  it("checks validation.assertions before validation.statusCode", () => {
+    testUnitsConfigValidator(withValidation({ statusCode: 600, assertions: [{ path: "a" }] }));
+    expect(testUnitsConfigValidator.errors?.map(formatValidationError)).toEqual([
+      "/testUnits/0/validation/assertions/0 must have required property 'assertion'",
+    ]);
   });
 });
