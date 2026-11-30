@@ -1,67 +1,68 @@
-import { Pool, createPool, PoolConfig } from "promise-mysql";
+import mysql from "mysql2/promise";
 import { StandardizedDatabaseConnectionOptions } from "../../models/models.mjs";
 import DatabaseServiceInterface from "./databaseServiceInterface.mjs";
 
+type Row = Record<string, unknown>;
+
 export default class Mysql implements DatabaseServiceInterface {
-  private tables: { tableName: string; tableSchema: string }[] | null = null;
-  public pool: Pool | undefined;
+  public pool: mysql.Pool | undefined;
+  private ended = false;
 
   async connect(databaseConnectionOptions: StandardizedDatabaseConnectionOptions): Promise<void> {
     const { host, port, user, password, database, ssl, sslCertificate } = databaseConnectionOptions;
-    if (ssl && !sslCertificate) {
-      throw new Error("The ssl option is not supported for MySQL yet. Use sslCertificate or sslCertificatePath.");
-    }
-    const config: PoolConfig = { host, port, user, password, database };
+    const config: mysql.PoolOptions = { host, port, user, password, database };
     if (sslCertificate) {
-      config.ssl = { ca: sslCertificate };
+      // TLS, verifying the server certificate against the given CA.
+      config.ssl = { ca: sslCertificate, rejectUnauthorized: true };
+    } else if (ssl) {
+      // TLS, verifying the server certificate against the system's trusted CAs.
+      config.ssl = { rejectUnauthorized: true };
     }
-    this.pool = await createPool(config);
+    this.pool = mysql.createPool(config);
+    this.ended = false;
   }
 
+  async disconnect(): Promise<void> {
+    if (this.pool && !this.ended) {
+      this.ended = true;
+      await this.pool.end();
+    }
+  }
+
+  private getPool(): mysql.Pool {
+    if (!this.pool) throw new Error("Pool is not initialized");
+    return this.pool;
+  }
+
+  // Identifiers come from test configs (and may contain variables from API responses), so they are always escaped.
   private prepareTableName(tableName: string, schemaName?: string): string {
     if (schemaName) {
-      return `\`${schemaName}\`.\`${tableName}\``;
+      return `${mysql.escapeId(schemaName)}.${mysql.escapeId(tableName)}`;
     }
-    return `\`${tableName}\``;
-  }
-
-  private async getAllTables(): Promise<{ tableName: string; tableSchema: string }[]> {
-    if (!this.pool) throw new Error("Pool is not initialized");
-    if (this.tables) return Promise.resolve(this.tables);
-    const tablesResult = await this.pool.query(
-      `SELECT table_name, table_schema
-            FROM information_schema.tables
-            where table_type='BASE TABLE' AND table_schema != 'information_schema';`,
-    );
-    const res = tablesResult.map((table: any) => {
-      return {
-        tableName: table.table_name,
-        tableSchema: table.table_schema,
-      };
-    });
-
-    this.tables = res;
-    return res;
+    return mysql.escapeId(tableName);
   }
 
   public async countRows(tableName: string, schemaName?: string): Promise<number> {
-    if (!this.pool) throw new Error("Pool is not initialized");
-    const count = await this.pool.query(
-      `SELECT count(*) as \`total\` from ${this.prepareTableName(tableName, schemaName)};`,
+    const [rows] = await this.getPool().query<mysql.RowDataPacket[]>(
+      `SELECT count(*) AS total FROM ${this.prepareTableName(tableName, schemaName)}`,
     );
-    return count[0].total;
+    return Number(rows[0].total);
   }
 
   async countRowsForAllTables(): Promise<{ tableName: string; schemaName?: string; count: number }[]> {
-    if (!this.pool) throw new Error("Pool is not initialized");
-    const tables = await this.getAllTables();
+    // Aliased because MySQL 8 returns information_schema column names in upper case. Limited to the connected
+    // database: with broad grants, mysql, sys and performance_schema would be counted too.
+    const [tables] = await this.getPool().query<mysql.RowDataPacket[]>(
+      `SELECT table_name AS tableName, table_schema AS schemaName
+         FROM information_schema.tables
+        WHERE table_type = 'BASE TABLE' AND table_schema = DATABASE()`,
+    );
     const res = [];
     for (const table of tables) {
-      const count = await this.countRows(table.tableName, table.tableSchema);
       res.push({
         tableName: table.tableName,
-        schemaName: table.tableSchema,
-        count: count,
+        schemaName: table.schemaName,
+        count: await this.countRows(table.tableName, table.schemaName),
       });
     }
     return res;
@@ -69,27 +70,16 @@ export default class Mysql implements DatabaseServiceInterface {
 
   public async getRowsByFilter(
     tableName: string,
-    filter?: { [key: string]: any },
+    filter?: { [key: string]: unknown },
     schemaName?: string,
-  ): Promise<any[]> {
-    if (!this.pool) throw new Error("Pool is not initialized");
-    let query = `SELECT * from ${this.prepareTableName(tableName, schemaName)}`;
-    const params: any[] = [];
-    if (filter) {
-      Object.keys(filter).forEach((key, index) => {
-        if (index == 0) {
-          query += ` WHERE \`${key}\` = ?`;
-        } else {
-          query += ` AND \`${key}\` = ?`;
-        }
-        params.push(filter[key]);
-      });
-    }
-    return await this.pool.query(query, params);
-  }
-
-  async disconnect(): Promise<void> {
-    if (!this.pool) throw new Error("Pool is not initialized");
-    await this.pool.end();
+  ): Promise<Row[]> {
+    let query = `SELECT * FROM ${this.prepareTableName(tableName, schemaName)}`;
+    const params: unknown[] = [];
+    Object.keys(filter ?? {}).forEach((key, index) => {
+      query += `${index === 0 ? " WHERE" : " AND"} ${mysql.escapeId(key)} = ?`;
+      params.push(filter?.[key]);
+    });
+    const [rows] = await this.getPool().query<mysql.RowDataPacket[]>(query, params);
+    return rows.map((row) => ({ ...row }));
   }
 }

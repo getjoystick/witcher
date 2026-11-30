@@ -6,3 +6,5 @@ node_modules
 joystick-*
 tests/configs/secrets/**/*
 dist/
+# CA copied from the local MySQL container for the integration tests (see docker-compose.yml)
+mysql-ca.pem

@@ -397,7 +397,9 @@ There are some special variables you can use.
 - Reference the information in testSetup.json and testUnits.json as you see fit for your endpoints and database.
 - Supports a row count delta on any table. Will do a count on the designated tables before and after the test unit and compare the difference and if it matches what you expect.
 - Supports checking value on any column with a query filter
-- Supports checking all tables not explicitly mentioned have 0 row count changes.
+- Supports checking all tables not explicitly mentioned have 0 row count changes (`tablesHaveNoUnexpectedRowCountChanges`). On MySQL this covers the connected database only.
+- Supported databases: PostgreSQL and MySQL. Tested with PostgreSQL 17 and MySQL 8.4 LTS.
+- **MySQL 8 and later need TLS.** Their default login method (`caching_sha2_password`) only sends the password over an encrypted connection, so set `"ssl": true` (server certificate signed by a public CA) or `"sslCertificatePath"` (for example the server's own `ca.pem`). For MySQL, the certificate chain is verified but not the hostname.
 
 ### Without Database Checking
 

@@ -41,7 +41,7 @@ describeTls("Postgres TLS", () => {
 
   // S6: ssl: true requires TLS and verifies the server certificate against the system's trusted CAs.
   it("with ssl: true, refuses a server whose certificate is not trusted", async () => {
-    await expect(connectionUsesTls({ ...base, ssl: true })).rejects.toThrow(/certificate/i);
+    await expect(connectionUsesTls({ ...base, ssl: true })).rejects.toThrow(/self[- ]signed certificate|unable to verify/i);
   });
 
   it("with ssl: true and sslCertificate, connects with TLS using that CA", async () => {

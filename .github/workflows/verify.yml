@@ -29,20 +29,6 @@ jobs:
       matrix:
         node: [22, 24, 26]
     services:
-      mysql:
-        image: mysql:5.7
-        env:
-          MYSQL_DATABASE: dbname
-          MYSQL_USER: user
-          MYSQL_PASSWORD: password
-          MYSQL_ROOT_PASSWORD: password
-        ports:
-          - 3306:3306
-        options: >-
-          --health-cmd="mysqladmin ping --host=127.0.0.1 --user=user --password=password --silent"
-          --health-interval=5s
-          --health-timeout=5s
-          --health-retries=20
       postgres:
         image: postgres:17
         env:
@@ -66,17 +52,20 @@ jobs:
         run: npm ci
       - name: Run Build
         run: npm run build
-      - name: Start PostgreSQL with TLS (throwaway test CA)
+      - name: Create a throwaway test CA and server certificate
         run: |
-          dir="$RUNNER_TEMP/pg-tls"
+          dir="$RUNNER_TEMP/db-tls"
           mkdir -p "$dir" && cd "$dir"
           openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.crt -days 1 -subj "/CN=witcher-test-ca"
           openssl req -newkey rsa:2048 -nodes -keyout server.key -out server.csr -subj "/CN=localhost"
           printf "subjectAltName=DNS:localhost,IP:127.0.0.1\n" > san.ext
           openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out server.crt -days 1 -extfile san.ext
+          echo "DB_TLS_DIR=$dir" >> "$GITHUB_ENV"
+      - name: Start PostgreSQL 17 with TLS
+        run: |
           docker run -d --name pg-tls -p 5433:5432 \
             -e POSTGRES_USER=user -e POSTGRES_PASSWORD=password -e POSTGRES_DB=dbname \
-            -v "$dir:/certs:ro" --entrypoint bash postgres:17 -c \
+            -v "$DB_TLS_DIR:/certs:ro" --entrypoint bash postgres:17 -c \
             'cp /certs/server.key /tmp/server.key && chown postgres /tmp/server.key && chmod 600 /tmp/server.key && exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/certs/server.crt -c ssl_key_file=/tmp/server.key'
           for _ in $(seq 1 60); do
             docker exec pg-tls pg_isready -U user -d dbname -h 127.0.0.1 >/dev/null 2>&1 && break
@@ -85,7 +74,20 @@ jobs:
           sleep 2
           test "$(docker exec pg-tls psql -U user -d dbname -tAc 'show ssl')" = "on"
           echo "WITCHER_IT_PG_TLS_PORT=5433" >> "$GITHUB_ENV"
-          echo "WITCHER_IT_PG_TLS_CA=$dir/ca.crt" >> "$GITHUB_ENV"
+          echo "WITCHER_IT_PG_TLS_CA=$DB_TLS_DIR/ca.crt" >> "$GITHUB_ENV"
+      - name: Start MySQL 8.4 LTS with TLS
+        # MySQL 8+ uses caching_sha2_password, which needs TLS to send the password, so the tests connect over TLS.
+        run: |
+          docker run -d --name mysql-tls -p 3306:3306 \
+            -e MYSQL_DATABASE=dbname -e MYSQL_USER=user -e MYSQL_PASSWORD=password -e MYSQL_ROOT_PASSWORD=password \
+            -v "$DB_TLS_DIR:/certs:ro" --entrypoint bash mysql:8.4 -c \
+            'cp /certs/server.key /tmp/server.key && chown mysql /tmp/server.key && chmod 600 /tmp/server.key && exec docker-entrypoint.sh mysqld --ssl-ca=/certs/ca.crt --ssl-cert=/certs/server.crt --ssl-key=/tmp/server.key'
+          for _ in $(seq 1 90); do
+            docker exec mysql-tls mysql -uroot -ppassword -h127.0.0.1 -N -e "select 1" >/dev/null 2>&1 && break
+            sleep 2
+          done
+          docker exec mysql-tls mysql -uroot -ppassword -h127.0.0.1 -N -e "select 1"
+          echo "WITCHER_IT_MYSQL_TLS_CA=$DB_TLS_DIR/ca.crt" >> "$GITHUB_ENV"
       - name: Run Test
         run: npm run test
 

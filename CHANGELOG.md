@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- MySQL: the `mysql`/`promise-mysql` driver is replaced by `mysql2`. MySQL 8 and later now work (the old driver failed with `ER_NOT_SUPPORTED_AUTH_MODE`), but need TLS: set `ssl: true` or `sslCertificatePath`. See the README.
+- MySQL: `tablesHaveNoUnexpectedRowCountChanges` now counts only the connected database. With broad grants it also counted `mysql`, `sys` and `performance_schema`, whose counts change on their own.
 - Node.js 22.13 or newer is required (`engines.node: ">=22.13"`). Node 18 and 20 are end of life.
 - Unknown commands and options now fail with `Unknown argument: ...` and exit code 1. Previously `witcher bogus` exited 0, and a mistyped option such as `--secrte` was ignored.
 - **Assertions that passed without checking anything now fail.** Suites that were green may turn red; each newly failing assertion was not testing what it claimed:
@@ -20,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- MySQL 8: `countRowsForAllTables` read `table_name`, which MySQL 8 returns as `TABLE_NAME`, so `tablesHaveNoUnexpectedRowCountChanges` failed with `Table 'dbname.undefined' doesn't exist`.
 - The CLI no longer waits about 10 seconds after a PostgreSQL run before exiting: database connections are closed when the run ends, including after a failure.
 - PostgreSQL row counts (`expectedRowCountChange`, `tablesHaveNoUnexpectedRowCountChanges`) are compared as numbers; `count(*)` was returned as a string.
 - Variable values containing `"`, `\` or a newline (for example a title captured from an API response) no longer crash the run with a `SyntaxError`, and a crafted value can no longer rewrite other fields of the request, such as redirecting its URL to another host. Variables are now substituted inside the parsed config instead of into its JSON text.
@@ -30,8 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- New `databaseConnectionOptions.ssl` option. `ssl: true` requires TLS and verifies the server certificate against the system's trusted CAs (or the given `sslCertificate`/`sslCertificatePath`); `ssl: false` disables TLS. Without it, behaviour is unchanged: TLS only when a certificate is given. PostgreSQL only in this commit; MySQL support follows.
-- PostgreSQL: table, schema and column names from test configs are now escaped. A crafted table name could run arbitrary SQL with the credentials from the secrets file (reproduced: a table name ending in `"; DROP TABLE victim; --` dropped the table). Column names in `queryFilter` could rewrite the `WHERE` clause.
+- New `databaseConnectionOptions.ssl` option. `ssl: true` requires TLS and verifies the server certificate against the system's trusted CAs (or the given `sslCertificate`/`sslCertificatePath`); `ssl: false` disables TLS. Without it, behaviour is unchanged: TLS only when a certificate is given. Supported for PostgreSQL and MySQL.
+- Table, schema and column names from test configs are now escaped (PostgreSQL and MySQL). A crafted table name could run arbitrary SQL with the credentials from the secrets file (reproduced: a table name ending in `"; DROP TABLE victim; --` dropped the table). Column names in `queryFilter` could rewrite the `WHERE` clause.
 - Dependencies updated: axios 1.3.4 → 1.21.1, follow-redirects 1.15.2 → 1.16.3, form-data 4.0.0 → 4.0.6, crypto-js 4.1.1 → 4.2.0, @inquirer/prompts 2 → 8. `npm audit --omit=dev` reports 0 vulnerabilities (was 9, including 2 critical).
 
 ### Changed
