@@ -5,6 +5,7 @@ import {
   SetupConfigRaw,
   StandardizedDatabaseConnectionOptions,
   TestConfig,
+  TestRunVariables,
 } from "../models/models.mjs";
 import { InvalidSetupConfigError } from "./config/validators/setupConfig.mjs";
 import TestRunnerService from "./testRunnerService.mjs";
@@ -162,7 +163,8 @@ export class TestFlowControllerService {
     // Initialize a Test Runner with dbService and initialTestRunVariables
     const myTestRunner = new TestRunnerService(
       dbService,
-      setupConfigEnrichedWithSecrets?.initialTestRunVariables,
+      // The schema allows any JSON value; non-string values are used as they always were.
+      setupConfigEnrichedWithSecrets?.initialTestRunVariables as TestRunVariables | undefined,
       setupConfigEnrichedWithSecrets?.testRunnerOptions,
     );
 
