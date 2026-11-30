@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] - 0.4.0
+
+### Breaking
+
+- Node.js 22.13 or newer is required (`engines.node: ">=22.13"`). Node 18 and 20 are end of life.
+- Unknown commands and options now fail with `Unknown argument: ...` and exit code 1. Previously `witcher bogus` exited 0, and a mistyped option such as `--secrte` was ignored.
+
+### Fixed
+
+- A non-interactive run that never completes (for example, an HTTPS request through a proxy that drops the connection) now exits 1 with "Witcher exited before the test run finished". Previously it could exit 0 without running any tests.
+- Ctrl+C at any interactive prompt now exits cleanly with "Thank you! See you soon!" instead of printing a stack trace or, at "continue the test run?", being ignored.
+
+### Security
+
+- Dependencies updated: axios 1.3.4 → 1.21.1, follow-redirects 1.15.2 → 1.16.3, form-data 4.0.0 → 4.0.6, crypto-js 4.1.1 → 4.2.0, @inquirer/prompts 2 → 8. `npm audit --omit=dev` reports 0 vulnerabilities (was 9, including 2 critical).
+
+### Changed
+
+- The published package contains only `dist/`, the README, the CHANGELOG and the licence (26 files instead of 103).
+- yargs 17 → 18. Help output now wraps at word boundaries.
+- Development: tsx replaces ts-node, ESLint 10 with flat config, TypeScript 5.9, CI on Node 22, 24 and 26 with a check that failing suites exit 1.
+
 ## [0.3.1] - 2023-08-21
 
 ### Changed
