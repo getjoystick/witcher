@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- JSON Schemas for the setup, test units and secrets configs, shipped in the package (`schemas/*.schema.json`). Add `"$schema": "./node_modules/witcher/schemas/test-units.schema.json"` (or the unpkg URL) to a config for autocompletion and validation in VS Code and JetBrains editors; configs now accept a root `$schema` key.
 - Test reports for CI: `--reporter junit|json --output <file>`. Each test unit is listed with its suite (the test units config), status, duration and failure messages; a run that cannot start records the reason. Secrets are redacted in reports.
 - `--no-color`. Colour is also off when `NO_COLOR` is set or output is not a terminal (previously the status code was always highlighted with ANSI codes).
 - `${ env.WITCHER_VAR_NAME }` reads an environment variable, in test units and in `initialTestRunVariables`, so API keys for the services under test no longer have to be in the config. Only variables whose names start with `WITCHER_VAR_` can be read, so a config (which may be hosted on Joystick and edited by others) cannot read other secrets such as `GITHUB_TOKEN`. A missing or empty variable fails the run before any request is sent.
@@ -62,6 +63,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Config types and validation are generated from one set of schemas, written with TypeBox (`typebox` is a new dependency); what each config accepts and rejects is unchanged.
 - Internal: assertions are parsed by one module for validation and evaluation; run options no longer live in the interactive CLI module; no `any` types are left (ESLint reports no warnings); test unit failures go through one output function that also records them for reports.
 - The published package contains only `dist/`, the README, the CHANGELOG and the licence (26 files instead of 103).
 - yargs 17 → 18. Help output now wraps at word boundaries.
