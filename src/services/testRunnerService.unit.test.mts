@@ -126,3 +126,30 @@ describe("requestTimeoutMs (B4)", () => {
     expect(requestTimeoutMs({ ...endpoint, timeoutMs: 100 }, { requestTimeoutMs: 5000 })).toBe(100);
   });
 });
+
+// S4: environment variables in test units.
+describe("replaceVariables: ${ env.WITCHER_VAR_* } (S4)", () => {
+  beforeEach(() => {
+    process.env.WITCHER_VAR_TEST_KEY = "s3cret";
+    process.env.WITCHER_VAR_TEST_PORT = "8080";
+  });
+  afterEach(() => {
+    delete process.env.WITCHER_VAR_TEST_KEY;
+    delete process.env.WITCHER_VAR_TEST_PORT;
+  });
+
+  it("substitutes environment variables, as text or as a typed value", () => {
+    expect(
+      replace(
+        { headers: { "x-api-key": "${ env.WITCHER_VAR_TEST_KEY }" }, port: "${ env.WITCHER_VAR_TEST_PORT : number }" },
+        {},
+      ),
+    ).toEqual({ headers: { "x-api-key": "s3cret" }, port: 8080 });
+  });
+
+  it("keeps an env reference inside a captured value as text, so a response cannot read the environment", () => {
+    expect(replace({ url: "/x?q=${ captured }" }, { captured: "${ env.WITCHER_VAR_TEST_KEY }" })).toEqual({
+      url: "/x?q=${ env.WITCHER_VAR_TEST_KEY }",
+    });
+  });
+});

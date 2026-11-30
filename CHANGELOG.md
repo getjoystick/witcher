@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `${ env.WITCHER_VAR_NAME }` reads an environment variable, in test units and in `initialTestRunVariables`, so API keys for the services under test no longer have to be in the config. Only variables whose names start with `WITCHER_VAR_` can be read, so a config (which may be hosted on Joystick and edited by others) cannot read other secrets such as `GITHUB_TOKEN`. A missing or empty variable fails the run before any request is sent.
+- The secrets file can hold `initialTestRunVariables`. They are merged into the setup config's key by key; previously, if present, they replaced the setup config's `initialTestRunVariables` entirely.
 - Joystick runs can take the API key from the `WITCHER_API_KEY` environment variable or from an environment saved in interactive mode (`--profile <name>`), so it no longer has to be on the command line, where it is visible in shell history and process lists. `--apiKey` still works. An empty value counts as missing.
 - `--continue-on-failure` for non-interactive runs: run every test unit even after one fails. Stopping at the first failure stays the default.
 

@@ -5,5 +5,6 @@ export const secretsConfigValidator = new Ajv().compile({
   type: "object",
   properties: {
     databaseConnectionOptions: databaseConnectionOptionsValidator,
+    initialTestRunVariables: { type: "object" },
   },
 });

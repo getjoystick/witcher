@@ -2,6 +2,7 @@ import Ajv from "ajv";
 import { Assertion, PathToVariableMap, TableToCheck, TestConfig, TestUnitsConfigRaw } from "../../../models/models.mjs";
 import { validateAssertion, variableRegexFullSyntax } from "../../../helpers.mjs";
 import TestRunnerService from "../../testRunnerService.mjs";
+import { EnvValueType, isEnvReference, readEnvVariable } from "../../envVariables.mjs";
 
 export const testUnitsConfigValidator = new Ajv().compile({
   type: "object",
@@ -142,6 +143,17 @@ export const validateConfigsAndExtractTestSet = (
     // check if the variables have been previously defined.
     if (matches) {
       for (const match of matches) {
+        // Environment variables are checked now, so a missing one fails the run before any request is sent.
+        if (isEnvReference(match[1])) {
+          try {
+            readEnvVariable(match[1], process.env, match[3] as EnvValueType | undefined);
+          } catch (e) {
+            console.error(`    🛑 Test Units configuration validation failed.`);
+            console.error(`       Test Unit "${test.name}": ${(e as Error).message}`);
+            throw e;
+          }
+          continue;
+        }
         if (!definedVariables.has(match[1])) {
           console.error(`    🛑 Test Units configuration validation failed.`);
           console.error(

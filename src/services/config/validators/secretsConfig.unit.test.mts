@@ -15,3 +15,15 @@ describe("DB connection options test", () => {
     expect(result).toBeTruthy();
   });
 });
+
+// S4: the secrets file may hold initialTestRunVariables (for example API keys of the services under test).
+describe("secrets config: initialTestRunVariables (S4)", () => {
+  it("accepts an object", () => {
+    expect(secretsConfigValidator({ initialTestRunVariables: { apiKey: "x" } })).toBe(true);
+  });
+
+  it("rejects other types", () => {
+    expect(secretsConfigValidator({ initialTestRunVariables: "x" })).toBe(false);
+    expect(secretsConfigValidator({ initialTestRunVariables: ["x"] })).toBe(false);
+  });
+});

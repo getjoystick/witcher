@@ -8,6 +8,7 @@ import {
   TestRunVariables,
 } from "../models/models.mjs";
 import DatabaseServiceInterface from "./db/databaseServiceInterface.mjs";
+import { EnvValueType, isEnvReference, readEnvVariable } from "./envVariables.mjs";
 import {
   responseLoggingAndDiagnostics,
   setTestRunVariablesFromResponse,
@@ -249,6 +250,9 @@ export default class TestRunnerService {
     };
 
     const lookup = (variableKey: string): unknown => {
+      if (isEnvReference(variableKey)) {
+        return readEnvVariable(variableKey);
+      }
       if (variableKey in predefined) {
         return predefined[variableKey];
       }
@@ -266,6 +270,9 @@ export default class TestRunnerService {
     // A string that is exactly "${ x : number }" or "${ x : boolean }" becomes the raw number or boolean.
     const substituteValue = (text: string): unknown => {
       const typed = text.match(typedVariableRegex);
+      if (typed && isEnvReference(typed[1])) {
+        return readEnvVariable(typed[1], process.env, typed[2] as EnvValueType);
+      }
       if (typed) {
         const variableValue = lookup(typed[1]);
         if (typeof variableValue === "number" || typeof variableValue === "boolean") {

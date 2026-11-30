@@ -242,6 +242,10 @@ This file should be in the `./secrets` folder with the `.json` extension.
     "database": "YOUR DB NAME",
     "ssl": true, // OPTIONAL: true requires TLS and verifies the server certificate against the system's trusted CAs (or against sslCertificatePath when given). false disables TLS. If not set, TLS is used only when a certificate is given.
     "sslCertificatePath": "./ca-certificate.cert" // OPTIONAL: If you need to use an SSL certificate. Path is relative to the /secrets directory.
+  },
+  // OPTIONAL: merged into initialTestRunVariables of the setup config, key by key (values here win).
+  "initialTestRunVariables": {
+    "cmsApiKey": "YOUR API KEY"
   }
 }
 ```
@@ -400,6 +404,20 @@ There are some special variables you can use.
 - `${ random.number }` Will insert a random number between 0-10000. The number will be the same for any Test Unit but will be different for different Test Units.
 - `${ testRunHash }` Will insert a hash that represents the current full test run. It will be the same everywhere you use it during one test run.
 - `${ dateTime.now }"` Will insert the date time as yyyy-mm-ddd hh:mm:ss.
+
+### Environment Variables
+
+Keep API keys and tokens for the services you test out of your configs (which everyone with access to them, for example on Joystick, can read) by reading them from environment variables:
+
+- `${ env.WITCHER_VAR_NAME }` inserts the environment variable `WITCHER_VAR_NAME`. Only variables whose names start with `WITCHER_VAR_` can be read, so a config cannot read other secrets on the machine, such as `GITHUB_TOKEN`.
+- Use them in test units, or in `initialTestRunVariables` of the setup config or the secrets file, to define a variable once: `"cmsApiKey": "${ env.WITCHER_VAR_CMS_API_KEY }"`, then `"x-api-key": "${ cmsApiKey }"` in test units.
+- Types work as for other variables: `"port": "${ env.WITCHER_VAR_PORT : number }"`; `: boolean` accepts `true` or `false`.
+- If a referenced variable is unset or empty, the run fails before any request is sent: `Environment variable "WITCHER_VAR_CMS_API_KEY" is not set.`
+- Values captured from responses are never read as references: a response containing `${ env.WITCHER_VAR_X }` is used as plain text.
+
+```bash
+WITCHER_VAR_CMS_API_KEY="$CMS_API_KEY" npx witcher local ./testSetup.json
+```
 
 ## Database Checking
 

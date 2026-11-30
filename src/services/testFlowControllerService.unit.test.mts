@@ -3,23 +3,25 @@ import { AddressInfo } from "node:net";
 import { jest } from "@jest/globals";
 import { TestFlowControllerService } from "./testFlowControllerService.mjs";
 import { ConfigLoader } from "./config/loaderInterface.mjs";
-import { SetupConfigRaw, TestConfig, TestUnitsConfigRaw } from "../models/models.mjs";
+import { SecretsConfigRaw, SetupConfigRaw, TestConfig, TestUnitsConfigRaw } from "../models/models.mjs";
 import { Option } from "../cli-interfaces/interactive/chooseConfig.mjs";
 
 // A local API for the test units: /json answers, /hang never answers.
 let server: http.Server;
 let root: string;
 const openRequests = new Set<http.ServerResponse>();
+let requestCount = 0;
 
 beforeAll(async () => {
   server = http.createServer((req, res) => {
+    requestCount++;
     if (req.url?.startsWith("/hang")) {
       openRequests.add(res);
       return;
     }
     res.setHeader("Content-Type", "application/json");
     res.setHeader("X-Custom", "v");
-    res.end(JSON.stringify({ name: "n", nested: { a: null } }));
+    res.end(JSON.stringify({ name: "n", nested: { a: null }, apiKey: req.headers["x-api-key"] ?? null }));
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   root = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -62,14 +64,18 @@ afterEach(() => jest.restoreAllMocks());
 
 const run = async (
   testUnits: TestConfig[],
-  { stopOnFailure = false, setup = {} }: { stopOnFailure?: boolean; setup?: Partial<SetupConfigRaw> } = {},
+  {
+    stopOnFailure = false,
+    setup = {},
+    secrets,
+  }: { stopOnFailure?: boolean; setup?: Partial<SetupConfigRaw>; secrets?: SecretsConfigRaw } = {},
 ) => {
   const loader = new FakeLoader({ testUnitsConfigs: ["units"], initialTestRunVariables: { root }, ...setup }, {
     testUnits,
   } as TestUnitsConfigRaw);
   const service = new TestFlowControllerService(
     loader,
-    undefined,
+    secrets ? async () => secrets : undefined,
     { [Option.Interactive]: false, [Option.StopOnFailure]: stopOnFailure },
     async () => true,
   );
@@ -173,5 +179,50 @@ describe("stop on failure (B5)", () => {
     expect(text).toMatch(/Successful\.+3/);
     expect(text).toMatch(/Failed\.+1/);
     expect(text).not.toMatch(/Skipped/);
+  });
+});
+
+// S4: API keys for the services under test can come from the environment or the secrets file instead of the config.
+describe("secrets for the APIs under test (S4)", () => {
+  beforeEach(() => {
+    process.env.WITCHER_VAR_TEST_KEY = "s3cret";
+  });
+  afterEach(() => {
+    delete process.env.WITCHER_VAR_TEST_KEY;
+  });
+
+  const sendsKey = unit("sends the key", {
+    validation: { assertions: [{ path: "responseBody.apiKey", assertion: "value = 's3cret'" }] },
+  });
+  sendsKey.endpointDetails.headers = { "x-api-key": "${ apiKey }" };
+
+  it("resolves ${ env.WITCHER_VAR_* } in initialTestRunVariables", async () => {
+    const { success } = await run([sendsKey], {
+      setup: { initialTestRunVariables: { root, apiKey: "${ env.WITCHER_VAR_TEST_KEY }" } },
+    });
+    expect(success).toBe(true);
+  });
+
+  it("merges initialTestRunVariables from the secrets file into the setup config's, key by key", async () => {
+    const { success } = await run([sendsKey], {
+      setup: { initialTestRunVariables: { root, apiKey: "overridden" } },
+      secrets: { initialTestRunVariables: { apiKey: "s3cret" } },
+    });
+    expect(success).toBe(true);
+  });
+
+  it("fails before sending any request when a test unit uses an unset environment variable", async () => {
+    const before = requestCount;
+    const usesUnset = unit("uses unset", {}, "/json?k=${ env.WITCHER_VAR_NOT_SET }");
+    await expect(run([unit("would run first"), usesUnset])).rejects.toThrow(
+      'Environment variable "WITCHER_VAR_NOT_SET" is not set.',
+    );
+    expect(requestCount).toBe(before);
+  });
+
+  it("fails before sending any request when a test unit reads a variable without the WITCHER_VAR_ prefix", async () => {
+    const before = requestCount;
+    await expect(run([unit("reads PATH", {}, "/json?p=${ env.PATH }")])).rejects.toThrow(/WITCHER_VAR_/);
+    expect(requestCount).toBe(before);
   });
 });

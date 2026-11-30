@@ -106,4 +106,6 @@ export type ParsedValue = string | number | boolean | null | undefined;
 // SECRETS
 export type SecretsConfigRaw = {
   databaseConnectionOptions?: DatabaseConnectionOptions;
+  // Merged key by key into the setup config's initialTestRunVariables (the secrets file wins).
+  initialTestRunVariables?: TestRunVariables;
 };

@@ -15,6 +15,7 @@ import Mysql from "./db/mysql.mjs";
 import { PROJECT_EMOJIS } from "./const/formatting.mjs";
 import fs from "node:fs";
 import { isPromptExit } from "../helpers.mjs";
+import { resolveEnvReferences } from "./envVariables.mjs";
 
 interface TestExecutionResult {
   success: boolean;
@@ -87,9 +88,16 @@ export class TestFlowControllerService {
   }
 
   private async runTestLogic(setupConfig: SetupConfigRaw): Promise<boolean> {
+    const secrets = this.secretsLoader ? await this.secretsLoader() : {};
+    const initialTestRunVariables =
+      setupConfig.initialTestRunVariables || secrets.initialTestRunVariables
+        ? // Secrets are merged key by key, and `${ env.WITCHER_VAR_* }` references are resolved here, once.
+          resolveEnvReferences({ ...setupConfig.initialTestRunVariables, ...secrets.initialTestRunVariables })
+        : undefined;
     const setupConfigEnrichedWithSecrets = {
       ...setupConfig,
-      ...(this.secretsLoader ? await this.secretsLoader() : {}),
+      ...secrets,
+      initialTestRunVariables,
     };
 
     console.log("Start Test Run..........................................................");
