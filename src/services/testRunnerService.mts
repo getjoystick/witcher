@@ -8,7 +8,7 @@ import {
   FetchUtils,
   checkAssertion,
   variableRegex,
-  variableRegexNumber,
+  typedVariableRegex,
   getUTCTimeNowString,
   checkStatusCode,
   checkTables,
@@ -208,61 +208,56 @@ export default class TestRunnerService {
    * @returns JSON parsed string with variables replaced
    */
   public static replaceVariables(testConfigRaw: TestConfig, variables: { [key: string]: string }): TestConfig {
-    const rawString = JSON.stringify(testConfigRaw);
+    // Predefined variables are fixed for the whole test unit.
+    const predefined: { [key: string]: unknown } = {
+      "random.hash": Math.random().toString(36).substring(2, 8),
+      "dateTime.now": getUTCTimeNowString(),
+      "random.number": Math.floor(Math.random() * 10000),
+    };
 
-    // Yes, probably a way to do this with a single regex, but this works for now.
-    // "${variableName:TYPE}" will replace the entire symbol, including the double quotes.
-    const stringWithNumbersReplaced = rawString.replace(variableRegexNumber, (match: string, variableKey: string) => {
-      // if variableKey is random.number, generate a random number between 0 and 10000 and return it.
-      if (variableKey === "random.number") {
-        return Math.floor(Math.random() * 10000).toString();
+    const lookup = (variableKey: string): unknown => {
+      if (variableKey in predefined) {
+        return predefined[variableKey];
       }
-
-      const variableValue = variables[variableKey];
-      // If the variable key is not found in the variables object, throw an error
+      const variableValue = (variables as { [key: string]: unknown })[variableKey];
       if (variableValue === undefined) {
         throw new Error(`Variable "${variableKey}" not found.`);
       }
-
-      // check the typeof variableValue and return it if it is a number or boolean.
-      if (typeof variableValue === "number" || typeof variableValue === "boolean") {
-        return variableValue;
-      }
-
-      // error!
-      throw new Error(`Variable "${variableKey}" is not correct type.`);
-    });
-
-    // Setting these before the regex so they are constant for any particular test unit.
-    const dateNowISOString = getUTCTimeNowString();
-    const randomHash = Math.random().toString(36).substring(2, 8);
-    const randomNumber = Math.floor(Math.random() * 10000).toString();
-
-    const finalString = stringWithNumbersReplaced.replace(variableRegex, (match: string, variableKey: string) => {
-      // if the variableKey is random.hash, generate a random hash of 6 characters and return it.
-      if (variableKey === "random.hash") {
-        return randomHash;
-      }
-
-      // if the variableKey is dateTime.now, return current time ISO string with resolution to seconds.
-      if (variableKey === "dateTime.now") {
-        return dateNowISOString;
-      }
-
-      // if variableKey is random.number, generate a random number between 0 and 10000 and return it.
-      if (variableKey === "random.number") {
-        return randomNumber;
-      }
-
-      const variableValue = variables[variableKey];
-      // If the variable key is not found in the variables object, throw an error
-      if (variableValue === undefined) {
-        throw new Error(`Variable "${variableKey}" not found.`);
-      }
-      // Return the value of the variable
       return variableValue;
-    });
+    };
 
-    return JSON.parse(finalString);
+    // Untyped "${ x }" is replaced as text anywhere in a string.
+    const substituteText = (text: string): string =>
+      text.replace(variableRegex, (match: string, variableKey: string) => String(lookup(variableKey)));
+
+    // A string that is exactly "${ x : number }" or "${ x : boolean }" becomes the raw number or boolean.
+    const substituteValue = (text: string): unknown => {
+      const typed = text.match(typedVariableRegex);
+      if (typed) {
+        const variableValue = lookup(typed[1]);
+        if (typeof variableValue === "number" || typeof variableValue === "boolean") {
+          return variableValue;
+        }
+        throw new Error(`Variable "${typed[1]}" is not correct type.`);
+      }
+      return substituteText(text);
+    };
+
+    // Substitute inside the parsed config (string values and object keys), so a value can never change the
+    // structure of the config: quotes, backslashes and newlines in values are kept as data.
+    const walk = (node: unknown): unknown => {
+      if (typeof node === "string") {
+        return substituteValue(node);
+      }
+      if (Array.isArray(node)) {
+        return node.map(walk);
+      }
+      if (node !== null && typeof node === "object") {
+        return Object.fromEntries(Object.entries(node).map(([key, value]) => [substituteText(key), walk(value)]));
+      }
+      return node;
+    };
+
+    return walk(testConfigRaw) as TestConfig;
   }
 }

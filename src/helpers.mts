@@ -11,7 +11,8 @@ export function isPromptExit(error: unknown): boolean {
 }
 
 export const variableRegex = /\${\s*([^}\s]+)\s*}/g;
-export const variableRegexNumber = /"\${\s*([^}\s]+)\s*:\s*(number|boolean)\s*}"/g;
+// A whole string that is a typed variable, e.g. "${ count : number }".
+export const typedVariableRegex = /^\${\s*([^}\s]+)\s*:\s*(number|boolean)\s*}$/;
 export const variableRegexFullSyntax = /\${\s*([^}\s]+)(\s*:\s*(number|boolean))?\s*}/g;
 export class FetchUtils {
   /**

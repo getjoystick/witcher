@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Variable values containing `"`, `\` or a newline (for example a title captured from an API response) no longer crash the run with a `SyntaxError`, and a crafted value can no longer rewrite other fields of the request, such as redirecting its URL to another host. Variables are now substituted inside the parsed config instead of into its JSON text.
+- `${ random.number : number }` now has the same value throughout a test unit, as documented. It used to change at every occurrence.
 - Failure messages for `>=`, `<=`, `>`, `<` described the opposite expectation (for example `value >= 5` printed "Expecting response less than 5"). A failing `typeof array` now prints a message.
 - A non-interactive run that never completes (for example, an HTTPS request through a proxy that drops the connection) now exits 1 with "Witcher exited before the test run finished". Previously it could exit 0 without running any tests.
 - Ctrl+C at any interactive prompt now exits cleanly with "Thank you! See you soon!" instead of printing a stack trace or, at "continue the test run?", being ignored.
