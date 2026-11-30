@@ -6,7 +6,7 @@ rm -rf "$work" && mkdir -p "$work/app"
 (cd "$repo" && npm pack --pack-destination "$work" --silent >/dev/null)
 cd "$work/app"
 npm init -y >/dev/null
-npm install --omit=dev --silent "$work"/witcher-*.tgz >/dev/null
+npm install --omit=dev --ignore-scripts --silent "$work"/witcher-*.tgz >/dev/null
 expected=$(node -p "require('$repo/package.json').version")
 actual=$(npx witcher --version | tail -1)
 if [ "$actual" != "$expected" ]; then

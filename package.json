@@ -34,7 +34,7 @@
     "build": "tsc -p tsconfig.json --outDir ./dist",
     "serve": "tsx ./src/index.mts",
     "serve:dev": "./start-dev.sh",
-    "start:test-ws-bg": "(cd ./tests/web-server && npm ci && npm run start &) && npx --yes wait-port http://127.0.0.1:5070/healthcheck  -t 20000",
+    "start:test-ws-bg": "(cd ./tests/web-server && npm ci --ignore-scripts && npm run start &) && npx --yes wait-port http://127.0.0.1:5070/healthcheck  -t 20000",
     "lint": "eslint . && prettier . --check",
     "lint-fix": "prettier . --write && eslint . --fix",
     "schemas": "tsx scripts/generate-schemas.mts"

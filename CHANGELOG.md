@@ -82,7 +82,7 @@ Witcher 0.4.0 fixes assertions that passed without checking anything, makes runs
 - Internal: assertions are parsed by one module for validation and evaluation; run options no longer live in the interactive CLI module; no `any` types are left (ESLint reports no warnings); test unit failures go through one output function that also records them for reports.
 - yargs 17 → 18. Help output now wraps at word boundaries.
 - The published package contains only `dist/`, the JSON Schemas, the README, the CHANGELOG and the licence (44 files instead of 103).
-- Development: tsx replaces ts-node, ESLint 10 with flat config, TypeScript 5.9. CI runs on Node 22, 24 and 26 against PostgreSQL 17 and MySQL 8.4 (with TLS), checks exit codes and reports end to end, and installs the packed package without dev dependencies.
+- Development: tsx replaces ts-node, ESLint 10 with flat config, TypeScript 5.9. CI runs on Node 22, 24 and 26 against PostgreSQL 17 and MySQL 8.4 (with TLS), checks exit codes and reports end to end, and installs the packed package without dev dependencies. CI and publishing install dependencies with `--ignore-scripts`, so dependency install scripts cannot run with CI credentials.
 
 ## [0.3.1] - 2023-08-21
 
