@@ -10,10 +10,26 @@ export const REDACTED = "[redacted]";
 const MIN_SECRET_LENGTH = 8;
 
 const secrets = new Set<string>();
-// Longest first, so a secret that contains another is replaced whole.
+// Every form of every secret to replace, longest first, so a secret that contains another is replaced whole.
 let ordered: string[] = [];
 
-export function registerSecret(value: unknown) {
+// The secret as written, and as JSON.stringify (assertion messages, reports) and util.inspect (logged objects)
+// escape it: a quote, backslash or newline in a secret would otherwise slip past an exact match.
+function formsOf(secret: string): string[] {
+  return [secret, JSON.stringify(secret).slice(1, -1), util.inspect(secret).slice(1, -1)];
+}
+
+// Registers a secret: a string or number, or every string and number inside an object or array (for example a
+// captured variable marked sensitive, or a section of the secrets file).
+export function registerSecret(value: unknown): void {
+  if (Array.isArray(value)) {
+    value.forEach(registerSecret);
+    return;
+  }
+  if (value !== null && typeof value === "object") {
+    Object.values(value).forEach(registerSecret);
+    return;
+  }
   if (typeof value !== "string" && typeof value !== "number") {
     return;
   }
@@ -22,18 +38,7 @@ export function registerSecret(value: unknown) {
     return;
   }
   secrets.add(text);
-  ordered = [...secrets].sort((a, b) => b.length - a.length);
-}
-
-// Registers every string and number in a value, however deeply nested (e.g. a whole secrets file section).
-export function registerSecretValues(value: unknown): void {
-  if (typeof value === "string" || typeof value === "number") {
-    registerSecret(value);
-  } else if (Array.isArray(value)) {
-    value.forEach(registerSecretValues);
-  } else if (value !== null && typeof value === "object") {
-    Object.values(value).forEach(registerSecretValues);
-  }
+  ordered = [...new Set([...secrets].flatMap(formsOf))].sort((a, b) => b.length - a.length);
 }
 
 export function clearSecrets() {

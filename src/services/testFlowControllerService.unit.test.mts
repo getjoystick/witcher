@@ -35,6 +35,7 @@ beforeAll(async () => {
         nested: { a: null },
         apiKey: req.headers["x-api-key"] ?? null,
         token: "tok-abcdef-123456789012345",
+        creds: { token: "creds-token-9876543210" },
       }),
     );
   });
@@ -306,6 +307,19 @@ describe("debug output does not leak secrets (S3)", () => {
       secrets: { initialTestRunVariables: { fileKey: "file-secret-42" } },
     });
     expect(text).not.toContain("file-secret-42");
+  });
+
+  it("redacts the values inside a captured object marked sensitive (Copilot review)", async () => {
+    const { text } = await run(
+      [
+        unit("captures creds", {
+          variablesToSet: [{ variableName: "creds", path: "responseBody.creds", sensitive: true }],
+        }),
+      ],
+      { setup: debugAll },
+    );
+    expect(text).toContain("'creds' SET AS: [redacted]");
+    expect(text).not.toContain("creds-token-9876543210");
   });
 
   it("does not print a captured variable marked sensitive, and redacts it later", async () => {

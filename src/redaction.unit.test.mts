@@ -1,12 +1,6 @@
+import util from "node:util";
 import { jest } from "@jest/globals";
-import {
-  clearSecrets,
-  installConsoleRedaction,
-  isSensitiveHeader,
-  redact,
-  registerSecret,
-  registerSecretValues,
-} from "./redaction.mjs";
+import { clearSecrets, installConsoleRedaction, isSensitiveHeader, redact, registerSecret } from "./redaction.mjs";
 
 // S3: debug output printed request headers, response headers and bodies, and captured values in full, so API keys
 // and tokens ended up in CI logs (which mask only registered GitHub secrets).
@@ -82,9 +76,27 @@ describe("registerSecret output (S3)", () => {
   });
 });
 
-describe("registerSecretValues (review c2)", () => {
+describe("registerSecret (review c2)", () => {
   it("registers every string and number, however deeply nested", () => {
-    registerSecretValues({ a: "first-secret-1", b: { c: ["second-secret-2", 123456789] }, d: true, e: null });
+    registerSecret({ a: "first-secret-1", b: { c: ["second-secret-2", 123456789] }, d: true, e: null });
     expect(redact("first-secret-1 second-secret-2 123456789 true")).toBe("[redacted] [redacted] [redacted] true");
+  });
+});
+
+// Copilot review on PR #12: secrets with quotes, backslashes or newlines appear escaped in formatted output.
+describe("redact escaped forms", () => {
+  const secret = "pa\"ss\\wo\nrd'1234";
+  beforeEach(() => registerSecret(secret));
+
+  it("redacts a secret as util.inspect escapes it (object logging)", () => {
+    const text = util.inspect({ value: secret });
+    expect(text).not.toBe(util.inspect({ value: "x" })); // sanity: the secret is escaped in there
+    expect(redact(text)).toContain("[redacted]");
+    expect(redact(text)).not.toMatch(/wo\\nrd|pa"ss|pa\\"ss/);
+  });
+
+  it("redacts a secret as JSON.stringify escapes it (assertion messages, reports)", () => {
+    const text = `Responded with ${JSON.stringify(secret)} (string).`;
+    expect(redact(text)).toBe('Responded with "[redacted]" (string).');
   });
 });

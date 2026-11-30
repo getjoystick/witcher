@@ -22,7 +22,7 @@ import { RunReport, TestOutcome } from "../reporting/report.mjs";
 import { startRecording, stopRecording } from "../output/testOutput.mjs";
 
 import { resolveEnvReferences } from "./envVariables.mjs";
-import { registerSecretValues } from "../redaction.mjs";
+import { registerSecret } from "../redaction.mjs";
 
 // Milliseconds since a performance.now() timestamp, to the microsecond.
 const elapsedMs = (started: number): number => Math.round((performance.now() - started) * 1000) / 1000;
@@ -164,14 +164,10 @@ export class TestFlowControllerService {
     // Everything in the secrets file is a secret: keep it out of the output.
     // Every value of initialTestRunVariables (nested too), and the database user, password and certificate.
     // Host, port and database name are not secrets, and redacting e.g. "localhost" would garble URLs.
-    registerSecretValues(secrets.initialTestRunVariables);
+    registerSecret(secrets.initialTestRunVariables);
     const dbOptionsFromSecrets = secrets.databaseConnectionOptions as
       { user?: string; password?: string; sslCertificate?: string } | undefined;
-    registerSecretValues([
-      dbOptionsFromSecrets?.user,
-      dbOptionsFromSecrets?.password,
-      dbOptionsFromSecrets?.sslCertificate,
-    ]);
+    registerSecret([dbOptionsFromSecrets?.user, dbOptionsFromSecrets?.password, dbOptionsFromSecrets?.sslCertificate]);
     const initialTestRunVariables =
       setupConfig.initialTestRunVariables || secrets.initialTestRunVariables
         ? // Secrets are merged key by key, and `${ env.WITCHER_VAR_* }` references are resolved here, once.
