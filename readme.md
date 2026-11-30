@@ -232,7 +232,7 @@ This is entry point / starting point of a test run. This should be a .json file 
     "user": "YOUR DB USER NAME",
     "password": "YOUR DB PASSWORD",
     "database": "YOUR DB NAME",
-    "ssl": true, // OPTIONAL: true requires TLS and verifies the server certificate against the system's trusted CAs (or against sslCertificatePath when given). false disables TLS. If not set, TLS is used only when a certificate is given.
+    "ssl": true, // OPTIONAL: true requires TLS and verifies the server certificate against the system's trusted CAs (or against sslCertificatePath when given). false disables TLS. If not set, TLS is required (and verified) unless the database is on this machine (localhost, 127.x.x.x, ::1 or a socket path).
     "sslCertificatePath": "./ca-certificate.cert" // OPTIONAL: If you need to use an SSL certificate. Path is relative to the root directory.
   },
   "testRunnerOptions": {
@@ -271,7 +271,7 @@ It may contain only the keys shown below (and `$schema`); any other key, such as
     "user": "YOUR DB USER NAME",
     "password": "YOUR DB PASSWORD",
     "database": "YOUR DB NAME",
-    "ssl": true, // OPTIONAL: true requires TLS and verifies the server certificate against the system's trusted CAs (or against sslCertificatePath when given). false disables TLS. If not set, TLS is used only when a certificate is given.
+    "ssl": true, // OPTIONAL: true requires TLS and verifies the server certificate against the system's trusted CAs (or against sslCertificatePath when given). false disables TLS. If not set, TLS is required (and verified) unless the database is on this machine (localhost, 127.x.x.x, ::1 or a socket path).
     "sslCertificatePath": "./ca-certificate.cert" // OPTIONAL: If you need to use an SSL certificate. Path is relative to the /secrets directory.
   },
   // OPTIONAL: merged into initialTestRunVariables of the setup config, key by key (values here win).
@@ -487,6 +487,7 @@ WITCHER_VAR_CMS_API_KEY="$CMS_API_KEY" npx witcher local ./testSetup.json
 - Supports checking value on any column with a query filter
 - Supports checking all tables not explicitly mentioned have 0 row count changes (`tablesHaveNoUnexpectedRowCountChanges`). On MySQL this covers the connected database only.
 - Supported databases: PostgreSQL and MySQL. Tested with PostgreSQL 17 and MySQL 8.4 LTS.
+- **TLS is required by default for a database that is not on this machine**, and the server certificate is verified, so credentials never cross a network in plain text. For a database on another host without TLS (for example a Docker Compose service), set `"ssl": false`. `"ssl": false` always disables TLS, whatever `PGSSLMODE` says.
 - Column values keep the type the database driver returns, and assertions compare strictly by type. Integer columns, including `bigint` when the value is exact, are numbers (`"value = 42"`). `numeric`/`decimal` columns are strings (`"value = '12.50'"`), so that no precision is lost.
 - **MySQL 8 and later need TLS.** Their default login method (`caching_sha2_password`) only sends the password over an encrypted connection, so set `"ssl": true` (server certificate signed by a public CA) or `"sslCertificatePath"` (for example the server's own `ca.pem`). For MySQL, the certificate chain is verified but not the hostname.
 

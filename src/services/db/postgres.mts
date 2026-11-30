@@ -1,4 +1,5 @@
-import { errorMessage, WitcherSetupError } from "../../errors.mjs";
+import { WitcherSetupError } from "../../errors.mjs";
+import { connectionErrorMessage, tlsMode } from "./tls.mjs";
 import pg from "pg";
 import { StandardizedDatabaseConnectionOptions } from "../../models/models.mjs";
 import DatabaseServiceInterface from "./databaseServiceInterface.mjs";
@@ -19,30 +20,33 @@ function getTypeParser(oid: number, format?: "text" | "binary") {
   return pg.types.getTypeParser(oid, format);
 }
 
+// The pool configuration. ssl is always set (false too), so PGSSLMODE in the environment cannot change it.
+export function buildPoolConfig(options: StandardizedDatabaseConnectionOptions): pg.PoolConfig {
+  const { host, port, user, password, database, sslCertificate } = options;
+  const mode = tlsMode(options);
+  return {
+    host,
+    port,
+    user,
+    password,
+    database,
+    ssl: mode === "verify-ca" ? { ca: sslCertificate } : mode === "verify",
+    types: { getTypeParser: getTypeParser as pg.CustomTypesConfig["getTypeParser"] },
+  };
+}
+
 export default class Postgres implements DatabaseServiceInterface {
   public pool: pg.Pool | undefined;
 
   async connect(databaseConnectionOptions: StandardizedDatabaseConnectionOptions): Promise<void> {
-    const { host, port, user, password, database, ssl, sslCertificate } = databaseConnectionOptions;
-    const config: pg.PoolConfig = { host, port, user, password, database };
-    if (sslCertificate) {
-      // TLS, verifying the server certificate against the given CA.
-      config.ssl = { ca: sslCertificate };
-    } else if (ssl) {
-      // TLS, verifying the server certificate against the system's trusted CAs.
-      config.ssl = true;
-    }
-    config.types = { getTypeParser: getTypeParser as pg.CustomTypesConfig["getTypeParser"] };
-    this.pool = new pg.Pool(config);
+    this.pool = new pg.Pool(buildPoolConfig(databaseConnectionOptions));
     // Pools connect lazily: check now, so an unreachable or misconfigured database stops the run before any test
     // unit (exit code 2) instead of failing every database check.
     try {
       await this.pool.query("SELECT 1");
     } catch (e) {
       await this.disconnect();
-      throw new WitcherSetupError(`Could not connect to the database: ${errorMessage(e)}`, {
-        cause: e,
-      });
+      throw new WitcherSetupError(connectionErrorMessage(e, databaseConnectionOptions), { cause: e });
     }
   }
 

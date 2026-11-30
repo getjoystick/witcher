@@ -1,25 +1,30 @@
-import { errorMessage, WitcherSetupError } from "../../errors.mjs";
+import { WitcherSetupError } from "../../errors.mjs";
+import { connectionErrorMessage, tlsMode } from "./tls.mjs";
 import mysql from "mysql2/promise";
 import { StandardizedDatabaseConnectionOptions } from "../../models/models.mjs";
 import DatabaseServiceInterface from "./databaseServiceInterface.mjs";
 
 type Row = Record<string, unknown>;
 
+// The pool options. No ssl means no TLS (mysql2 does not read TLS settings from the environment).
+export function buildPoolOptions(options: StandardizedDatabaseConnectionOptions): mysql.PoolOptions {
+  const { host, port, user, password, database, sslCertificate } = options;
+  const config: mysql.PoolOptions = { host, port, user, password, database };
+  const mode = tlsMode(options);
+  if (mode === "verify-ca") {
+    config.ssl = { ca: sslCertificate, rejectUnauthorized: true };
+  } else if (mode === "verify") {
+    config.ssl = { rejectUnauthorized: true };
+  }
+  return config;
+}
+
 export default class Mysql implements DatabaseServiceInterface {
   public pool: mysql.Pool | undefined;
   private ended = false;
 
   async connect(databaseConnectionOptions: StandardizedDatabaseConnectionOptions): Promise<void> {
-    const { host, port, user, password, database, ssl, sslCertificate } = databaseConnectionOptions;
-    const config: mysql.PoolOptions = { host, port, user, password, database };
-    if (sslCertificate) {
-      // TLS, verifying the server certificate against the given CA.
-      config.ssl = { ca: sslCertificate, rejectUnauthorized: true };
-    } else if (ssl) {
-      // TLS, verifying the server certificate against the system's trusted CAs.
-      config.ssl = { rejectUnauthorized: true };
-    }
-    this.pool = mysql.createPool(config);
+    this.pool = mysql.createPool(buildPoolOptions(databaseConnectionOptions));
     this.ended = false;
     // Pools connect lazily: check now, so an unreachable or misconfigured database stops the run before any test
     // unit (exit code 2) instead of failing every database check.
@@ -27,9 +32,7 @@ export default class Mysql implements DatabaseServiceInterface {
       await this.pool.query("SELECT 1");
     } catch (e) {
       await this.disconnect();
-      throw new WitcherSetupError(`Could not connect to the database: ${errorMessage(e)}`, {
-        cause: e,
-      });
+      throw new WitcherSetupError(connectionErrorMessage(e, databaseConnectionOptions), { cause: e });
     }
   }
 
