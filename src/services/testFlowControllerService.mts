@@ -16,6 +16,7 @@ import { PROJECT_EMOJIS } from "./const/formatting.mjs";
 import fs from "node:fs";
 import { isPromptExit } from "../helpers.mjs";
 import { resolveEnvReferences } from "./envVariables.mjs";
+import { registerSecret } from "../redaction.mjs";
 
 interface TestExecutionResult {
   success: boolean;
@@ -54,7 +55,7 @@ export class TestFlowControllerService {
       // Ctrl+C at a prompt during the run is not a test error; let the CLI exit quietly.
       if (!isPromptExit(error)) {
         console.log("\n🤕 Oh no! There was an error running the test: ");
-        console.log(error);
+        console.log(error instanceof Error ? error.message : error);
       }
       throw error;
     }
@@ -89,6 +90,10 @@ export class TestFlowControllerService {
 
   private async runTestLogic(setupConfig: SetupConfigRaw): Promise<boolean> {
     const secrets = this.secretsLoader ? await this.secretsLoader() : {};
+    // Everything in the secrets file is a secret: keep it out of the output.
+    Object.values(secrets.initialTestRunVariables ?? {}).forEach((value) => registerSecret(value));
+    const dbOptionsFromSecrets = secrets.databaseConnectionOptions as { password?: string } | undefined;
+    registerSecret(dbOptionsFromSecrets?.password);
     const initialTestRunVariables =
       setupConfig.initialTestRunVariables || secrets.initialTestRunVariables
         ? // Secrets are merged key by key, and `${ env.WITCHER_VAR_* }` references are resolved here, once.

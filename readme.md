@@ -223,8 +223,9 @@ This is entry point / starting point of a test run. This should be a .json file 
 
 ### Debug Options
 
-- You can show the full error, if any, with the request by setting `testRunningOptions.debugResponseOptions.showRequestErrors`.
+- You can show details of a failed request (error code, message, method and URL) by setting `testRunnerOptions.debugResponseOptions.showRequestErrors`.
 - You can show the full response status code, headers and body by setting the options in the Test Setup config `testRunnerOptions.debugResponseOptions` object. Reference testSetup.json for usage.
+- Secrets are kept out of the output, debug output included. Values of `${ env.WITCHER_VAR_* }` variables, everything in the secrets file, and variables set with `"sensitive": true` are replaced with `[redacted]` wherever they would be printed. Response headers that carry credentials (`authorization`, `cookie`, `set-cookie`, and names containing `api-key`, `token`, `secret`, `password` or `session`) are always shown as `[redacted]`. In GitHub Actions, these values are also masked in the rest of the job log.
 
 ## The Secrets Config
 
@@ -362,6 +363,11 @@ You can set variables that can be used in subsequent tests using data from any p
     {
       "path": "responseHeader.some-header",
       "variableName": "myResponseHeader"
+    },
+    {
+      "path": "responseBody.accessToken",
+      "variableName": "accessToken",
+      "sensitive": true // OPTIONAL: never print the value; it is shown as [redacted] in all output.
     }
   ]
 }

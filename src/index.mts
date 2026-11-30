@@ -4,6 +4,10 @@ import { runInteractiveApp } from "./cli-interfaces/interactive/runner.mjs";
 import { isPromptExit } from "./helpers.mjs";
 import { runNonInteractiveApp } from "./cli-interfaces/non-interactive/runner.mjs";
 import { PROJECT_EMOJIS } from "./services/const/formatting.mjs";
+import { installConsoleRedaction } from "./redaction.mjs";
+
+// Redact registered secrets (WITCHER_VAR_* values, the secrets file, sensitive variables) from all output.
+installConsoleRedaction();
 
 console.log(`\n${PROJECT_EMOJIS}  Welcome to Witcher API Test Runner!`);
 

@@ -9,6 +9,7 @@ import {
 } from "../models/models.mjs";
 import DatabaseServiceInterface from "./db/databaseServiceInterface.mjs";
 import { EnvValueType, isEnvReference, readEnvVariable } from "./envVariables.mjs";
+import { registerSecret } from "../redaction.mjs";
 import {
   responseLoggingAndDiagnostics,
   setTestRunVariablesFromResponse,
@@ -143,8 +144,17 @@ export default class TestRunnerService {
       }
 
       if (this.testRunnerOptions.debugResponseOptions?.showRequestErrors) {
+        // Only a summary: the raw error holds the whole request config, including its headers.
         console.error("🔗❌ Error: Test skipped! An error occurred while attempting the API call.");
-        console.error(error);
+        if (axios.isAxiosError(error)) {
+          console.error(`🔗❌ ${error.code ?? "ERROR"} - ${error.message}`);
+          console.error(`🔗❌ ${requestConfig.method?.toUpperCase()} ${testConfig.endpointDetails.url}`);
+          if (error.response) {
+            console.error(`🔗❌ Response status: ${error.response.status}`);
+          }
+        } else {
+          console.error(`🔗❌ ${error instanceof Error ? error.message : String(error)}`);
+        }
         return false;
       }
 
@@ -161,6 +171,13 @@ export default class TestRunnerService {
         "🔗❌ Error: Test skipped! An error occurred while attempting the API call. Set debugResponseOptions.showRequestError to see details.",
       );
       return false;
+    }
+
+    // Values captured as sensitive must not appear in this response's diagnostics either.
+    for (const variableToSet of testConfig.variablesToSet ?? []) {
+      if (variableToSet.sensitive) {
+        registerSecret(FetchUtils.getValueFromResponseAndPath(apiResponse, variableToSet.path, false));
+      }
     }
 
     // General logging and diagnostics

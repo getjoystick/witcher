@@ -2,6 +2,7 @@
 import DatabaseServiceInterface from "./services/db/databaseServiceInterface.mjs";
 import { TableToCheck, PathToVariableMap, DebugResponseOptions, ParsedValue } from "./models/models.mjs";
 import { AxiosResponse } from "axios";
+import { isSensitiveHeader, REDACTED, registerSecret } from "./redaction.mjs";
 
 type Path = (string | number)[];
 
@@ -157,7 +158,7 @@ export const responseLoggingAndDiagnostics = (
   if (SHOW_HEADERS) {
     console.log(`\n🔍  ${testRunHash} - ${testName} Headers: `);
     for (const [key, value] of Object.entries(response.headers)) {
-      console.log(`🔍  ${key}: ${value}`);
+      console.log(`🔍  ${key}: ${isSensitiveHeader(key) ? REDACTED : value}`);
     }
   }
 
@@ -179,6 +180,13 @@ export const setTestRunVariablesFromResponse = (
     if (map.variableName === "testRunHash") continue;
 
     testRunVariables[map.variableName] = FetchUtils.getValueFromResponseAndPath(response, map.path, true);
+
+    if (map.sensitive) {
+      // Not even a prefix: console redaction cannot match a truncated value.
+      registerSecret(testRunVariables[map.variableName]);
+      console.log(`📌 '${map.variableName}' SET AS: ${REDACTED}`);
+      continue;
+    }
 
     // if testRunVariables[map.variableName] is longer than 20 characters, truncate it and add ...
     const variableConsoleLogDisplay =

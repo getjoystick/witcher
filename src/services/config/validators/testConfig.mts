@@ -36,6 +36,7 @@ export const testUnitsConfigValidator = new Ajv().compile({
               properties: {
                 variableName: { type: "string" },
                 path: { type: "string" },
+                sensitive: { type: "boolean" },
               },
               required: ["variableName", "path"],
             },

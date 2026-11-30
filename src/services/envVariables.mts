@@ -1,3 +1,5 @@
+import { registerSecret } from "../redaction.mjs";
+
 // `${ env.NAME }` reads an environment variable, so secrets for the APIs under test need not be in the config.
 // Configs may be hosted on Joystick and edited by anyone with access there, so only variables whose names start
 // with WITCHER_VAR_ can be read: a config must not be able to send GITHUB_TOKEN or a DB password to any URL.
@@ -30,6 +32,11 @@ export function readEnvVariable(
     throw new Error(`Environment variable "${name}" is not set.`);
   }
 
+  if (type === undefined) {
+    // Text from the environment is treated as a secret; typed numbers and booleans are not.
+    registerSecret(value, env);
+    return value;
+  }
   if (type === "number") {
     const number = Number(value);
     if (value.trim() === "" || !Number.isFinite(number)) {

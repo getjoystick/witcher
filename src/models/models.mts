@@ -47,6 +47,8 @@ export type RowCheck = {
 export type PathToVariableMap = {
   variableName: string;
   path: string;
+  // Do not print the value; redact it from all later output.
+  sensitive?: boolean;
 };
 
 // COMMON

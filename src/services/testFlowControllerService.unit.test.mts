@@ -1,10 +1,12 @@
 import http from "node:http";
+import util from "node:util";
 import { AddressInfo } from "node:net";
 import { jest } from "@jest/globals";
 import { TestFlowControllerService } from "./testFlowControllerService.mjs";
 import { ConfigLoader } from "./config/loaderInterface.mjs";
 import { SecretsConfigRaw, SetupConfigRaw, TestConfig, TestUnitsConfigRaw } from "../models/models.mjs";
 import { Option } from "../cli-interfaces/interactive/chooseConfig.mjs";
+import { clearSecrets, installConsoleRedaction } from "../redaction.mjs";
 
 // A local API for the test units: /json answers, /hang never answers.
 let server: http.Server;
@@ -21,7 +23,16 @@ beforeAll(async () => {
     }
     res.setHeader("Content-Type", "application/json");
     res.setHeader("X-Custom", "v");
-    res.end(JSON.stringify({ name: "n", nested: { a: null }, apiKey: req.headers["x-api-key"] ?? null }));
+    res.setHeader("X-Echo-Key", String(req.headers["x-api-key"] ?? ""));
+    res.setHeader("Set-Cookie", "session=cookie-secret-1");
+    res.end(
+      JSON.stringify({
+        name: "n",
+        nested: { a: null },
+        apiKey: req.headers["x-api-key"] ?? null,
+        token: "tok-abcdef-123456789012345",
+      }),
+    );
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   root = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -56,7 +67,8 @@ beforeEach(() => {
   output = [];
   for (const method of ["log", "info", "error"] as const) {
     jest.spyOn(console, method).mockImplementation((...args: unknown[]) => {
-      output.push(args.map(String).join(" "));
+      // Format as console does (objects via util.inspect), so the test sees what a user would see.
+      output.push(util.format(...args));
     });
   }
 });
@@ -224,5 +236,78 @@ describe("secrets for the APIs under test (S4)", () => {
     const before = requestCount;
     await expect(run([unit("reads PATH", {}, "/json?p=${ env.PATH }")])).rejects.toThrow(/WITCHER_VAR_/);
     expect(requestCount).toBe(before);
+  });
+});
+
+// S3: debug output must not print secrets: values from WITCHER_VAR_* variables, the secrets file and sensitive
+// captured variables are redacted everywhere, and sensitive headers are redacted by name.
+describe("debug output does not leak secrets (S3)", () => {
+  const debugAll = {
+    testRunnerOptions: {
+      debugResponseOptions: { showBody: true, showHeaders: true, showStatusCode: true, showRequestErrors: true },
+    },
+  };
+  let uninstall: () => void;
+  beforeEach(() => {
+    process.env.WITCHER_VAR_TEST_KEY = "s3cret-value-123";
+    // Installed over the test's console spies, as the CLI installs it over the real console.
+    uninstall = installConsoleRedaction();
+  });
+  afterEach(() => {
+    uninstall();
+    clearSecrets();
+    delete process.env.WITCHER_VAR_TEST_KEY;
+  });
+
+  it("redacts an environment variable value in headers, bodies, URLs and request errors", async () => {
+    const echoes = unit("server echoes the key", {}, "/json?k=${ env.WITCHER_VAR_TEST_KEY }");
+    echoes.endpointDetails.headers = { "x-api-key": "${ apiKey }" };
+    const fails = unit("request fails", {}, "/json?k=${ apiKey }");
+    fails.endpointDetails.url = "http://127.0.0.1:1/json?k=${ apiKey }";
+    const { text } = await run([echoes, fails], {
+      setup: { ...debugAll, initialTestRunVariables: { root, apiKey: "${ env.WITCHER_VAR_TEST_KEY }" } },
+    });
+    expect(text).toContain("[redacted]");
+    expect(text).toContain("ECONNREFUSED");
+    expect(text).not.toContain("s3cret-value-123");
+  });
+
+  it("redacts sensitive response headers by name", async () => {
+    const { text } = await run([unit("cookies")], { setup: debugAll });
+    expect(text).toMatch(/set-cookie: \[redacted\]/);
+    expect(text).not.toContain("cookie-secret-1");
+  });
+
+  it("prints only the code, message, method and URL of a failed request, not its headers", async () => {
+    const fails = unit("request fails");
+    fails.endpointDetails.url = "http://127.0.0.1:1/json";
+    fails.endpointDetails.headers = { "x-api-key": "literal-key-999" };
+    const { text } = await run([fails], { setup: debugAll });
+    expect(text).toContain("ECONNREFUSED");
+    expect(text).toContain("GET http://127.0.0.1:1/json");
+    expect(text).not.toContain("literal-key-999");
+  });
+
+  it("redacts initialTestRunVariables from the secrets file", async () => {
+    const sends = unit("sends secret from file", {}, "/json?k=${ fileKey }");
+    const { text } = await run([sends], {
+      setup: debugAll,
+      secrets: { initialTestRunVariables: { fileKey: "file-secret-42" } },
+    });
+    expect(text).not.toContain("file-secret-42");
+  });
+
+  it("does not print a captured variable marked sensitive, and redacts it later", async () => {
+    const { text } = await run(
+      [
+        unit("captures a token", {
+          variablesToSet: [{ variableName: "token", path: "responseBody.token", sensitive: true }],
+        }),
+        unit("uses the token", {}, "/json?t=${ token }"),
+      ],
+      { setup: debugAll },
+    );
+    expect(text).toContain("'token' SET AS: [redacted]");
+    expect(text).not.toContain("tok-abcdef");
   });
 });
