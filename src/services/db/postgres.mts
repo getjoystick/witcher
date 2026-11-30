@@ -3,43 +3,29 @@ import { StandardizedDatabaseConnectionOptions } from "../../models/models.mjs";
 import DatabaseServiceInterface from "./databaseServiceInterface.mjs";
 
 export default class Postgres implements DatabaseServiceInterface {
-  private tables: { tableName: string; tableSchema: string }[] | null = null;
   public pool: pg.Pool | undefined;
 
   async connect(databaseConnectionOptions: StandardizedDatabaseConnectionOptions): Promise<void> {
-    const config: pg.PoolConfig = databaseConnectionOptions;
-    if (databaseConnectionOptions.sslCertificate) {
-      config.ssl = {
-        ca: databaseConnectionOptions.sslCertificate,
-      };
+    const { host, port, user, password, database, sslCertificate } = databaseConnectionOptions;
+    const config: pg.PoolConfig = { host, port, user, password, database };
+    if (sslCertificate) {
+      config.ssl = { ca: sslCertificate };
     }
     this.pool = new pg.Pool(config);
   }
 
-  private prepareTableName(tableName: string, schemaName?: string): string {
-    if (schemaName) {
-      return `"${schemaName}"."${tableName}"`;
+  async disconnect(): Promise<void> {
+    if (this.pool && !this.pool.ended) {
+      await this.pool.end();
     }
-    return `"${tableName}"`;
   }
 
-  private async getAllTables(): Promise<{ tableName: string; tableSchema: string }[]> {
-    if (!this.pool) throw new Error("Pool is not initialized");
-    if (this.tables) return Promise.resolve(this.tables);
-    const tablesResult = await this.pool.query(
-      `SELECT table_name, table_schema
-            FROM information_schema.tables 
-            where table_type='BASE TABLE' AND table_schema != 'pg_catalog' AND table_schema != 'information_schema';`,
-    );
-    const res = tablesResult.rows.map((table: any) => {
-      return {
-        tableName: table.table_name,
-        tableSchema: table.table_schema,
-      };
-    });
-
-    this.tables = res;
-    return res;
+  // Identifiers come from test configs (and may contain variables from API responses), so they are always escaped.
+  private prepareTableName(tableName: string, schemaName?: string): string {
+    if (schemaName) {
+      return `${pg.escapeIdentifier(schemaName)}.${pg.escapeIdentifier(tableName)}`;
+    }
+    return pg.escapeIdentifier(tableName);
   }
 
   public async countRows(tableName: string, schemaName?: string): Promise<number> {
@@ -48,7 +34,8 @@ export default class Postgres implements DatabaseServiceInterface {
       `SELECT count(*) as "total" from ${this.prepareTableName(tableName, schemaName)};`,
     );
 
-    return result.rows[0].total;
+    // count(*) is a bigint, which node-pg returns as a string.
+    return Number(result.rows[0].total);
   }
 
   public async countRowsForAllTables(): Promise<{ tableName: string; schemaName?: string; count: number }[]> {
@@ -83,9 +70,9 @@ export default class Postgres implements DatabaseServiceInterface {
     if (filter) {
       Object.keys(filter).forEach((key, index) => {
         if (index == 0) {
-          query += ` WHERE "${key}" = $${index + 1}`;
+          query += ` WHERE ${pg.escapeIdentifier(key)} = $${index + 1}`;
         } else {
-          query += ` AND "${key}" = $${index + 1}`;
+          query += ` AND ${pg.escapeIdentifier(key)} = $${index + 1}`;
         }
         params.push(filter[key]);
       });

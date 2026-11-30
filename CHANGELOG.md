@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The CLI no longer waits about 10 seconds after a PostgreSQL run before exiting: database connections are closed when the run ends, including after a failure.
+- PostgreSQL row counts (`expectedRowCountChange`, `tablesHaveNoUnexpectedRowCountChanges`) are compared as numbers; `count(*)` was returned as a string.
 - Variable values containing `"`, `\` or a newline (for example a title captured from an API response) no longer crash the run with a `SyntaxError`, and a crafted value can no longer rewrite other fields of the request, such as redirecting its URL to another host. Variables are now substituted inside the parsed config instead of into its JSON text.
 - `${ random.number : number }` now has the same value throughout a test unit, as documented. It used to change at every occurrence.
 - Failure messages for `>=`, `<=`, `>`, `<` described the opposite expectation (for example `value >= 5` printed "Expecting response less than 5"). A failing `typeof array` now prints a message.
@@ -28,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- PostgreSQL: table, schema and column names from test configs are now escaped. A crafted table name could run arbitrary SQL with the credentials from the secrets file (reproduced: a table name ending in `"; DROP TABLE victim; --` dropped the table). Column names in `queryFilter` could rewrite the `WHERE` clause.
 - Dependencies updated: axios 1.3.4 → 1.21.1, follow-redirects 1.15.2 → 1.16.3, form-data 4.0.0 → 4.0.6, crypto-js 4.1.1 → 4.2.0, @inquirer/prompts 2 → 8. `npm audit --omit=dev` reports 0 vulnerabilities (was 9, including 2 critical).
 
 ### Changed

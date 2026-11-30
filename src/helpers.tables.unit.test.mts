@@ -10,6 +10,7 @@ class FakeDb implements DatabaseServiceInterface {
   public queried: string[] = [];
   constructor(private tables: Record<string, Row[]>) {}
   async connect(): Promise<void> {}
+  async disconnect(): Promise<void> {}
   async countRows(tableName: string): Promise<number> {
     return (this.tables[tableName] ?? []).length;
   }

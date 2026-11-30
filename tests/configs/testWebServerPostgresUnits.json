@@ -1,0 +1,31 @@
+{
+  "testUnits": [
+    {
+      "name": "Database checks on PostgreSQL",
+      "endpointDetails": {
+        "url": "${ endpointRoot }/healthcheck",
+        "method": "GET",
+        "headers": {}
+      },
+      "validation": {
+        "tablesHaveNoUnexpectedRowCountChanges": true,
+        "tablesToCheck": [
+          {
+            "tableName": "witcher_e2e_widgets",
+            "expectedRowCountChange": 0,
+            "rowChecks": [
+              {
+                "queryFilter": { "id": 1 },
+                "rowCountAssertion": "value = 1",
+                "columnChecks": {
+                  "name": "value = 'widget'",
+                  "price": "value > 12"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

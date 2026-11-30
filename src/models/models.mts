@@ -65,6 +65,7 @@ type DatabaseConnectionSslCertificate = { sslCertificate?: string };
 type DatabaseConnectionOptionsNoCert = {
   dbms: "postgresql" | "mysql";
   host: string;
+  port?: number;
   user: string;
   password: string;
   database: string;

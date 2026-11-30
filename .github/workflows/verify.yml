@@ -43,6 +43,19 @@ jobs:
           --health-interval=5s
           --health-timeout=5s
           --health-retries=20
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: dbname
+          POSTGRES_USER: user
+          POSTGRES_PASSWORD: password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U user -d dbname"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -63,6 +76,20 @@ jobs:
       fail-fast: false
       matrix:
         node: [22, 24, 26]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: dbname
+          POSTGRES_USER: user
+          POSTGRES_PASSWORD: password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U user -d dbname"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -80,6 +107,23 @@ jobs:
         run: npm run start:test-ws-bg
       - name: Run E2E (passing suite exits 0)
         run: node . local ./tests/configs/testWebServerSetup.json
+      - name: Seed PostgreSQL for the DB-check E2E
+        env:
+          PGPASSWORD: password
+        run: >-
+          psql -h localhost -U user -d dbname -v ON_ERROR_STOP=1 -c
+          "CREATE TABLE witcher_e2e_widgets (id bigint PRIMARY KEY, name text, price numeric);
+          INSERT INTO witcher_e2e_widgets VALUES (1, 'widget', 12.50);"
+      - name: Run E2E with PostgreSQL DB checks (must pass and exit promptly)
+        run: |
+          start=$(date +%s)
+          timeout 60 node . local ./tests/configs/testWebServerPostgresSetup.json
+          elapsed=$(( $(date +%s) - start ))
+          echo "Run took ${elapsed}s"
+          if [ "$elapsed" -gt 5 ]; then
+            echo "::error::Run took ${elapsed}s; the DB pool is probably not being closed"
+            exit 1
+          fi
       - name: Run E2E (failing suite exits 1)
         run: |
           set +e

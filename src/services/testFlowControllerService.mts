@@ -124,6 +124,19 @@ export class TestFlowControllerService {
       await dbService.connect(standardizedDbOptions);
     }
 
+    try {
+      return await this.runTestSet(testSet, dbService, setupConfigEnrichedWithSecrets);
+    } finally {
+      // Close DB connections so the process can exit as soon as the run ends (also after a failure).
+      await dbService?.disconnect();
+    }
+  }
+
+  private async runTestSet(
+    testSet: Awaited<ReturnType<typeof validateConfigsAndExtractTestSet>>,
+    dbService: DatabaseServiceInterface | undefined,
+    setupConfigEnrichedWithSecrets: SetupConfigRaw,
+  ): Promise<boolean> {
     // Initialize a Test Runner with dbService and initialTestRunVariables
     const myTestRunner = new TestRunnerService(
       dbService,
