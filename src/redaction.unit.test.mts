@@ -15,11 +15,12 @@ describe("redact (S3)", () => {
     expect(redact("a=abcd1234-long b=abcd1234 c=other")).toBe("a=[redacted] b=[redacted] c=other");
   });
 
-  it("ignores values too short to be secrets, and non-text values", () => {
+  it("ignores values shorter than 8 characters (ordinary words such as test or prod), and non-text values", () => {
     registerSecret("abc");
+    registerSecret("Success");
     registerSecret(true);
     registerSecret(undefined);
-    expect(redact("abc true")).toBe("abc true");
+    expect(redact("abc Success true")).toBe("abc Success true");
   });
 });
 
@@ -58,16 +59,18 @@ describe("installConsoleRedaction (S3)", () => {
   });
 });
 
-describe("registerSecret in GitHub Actions (S3)", () => {
-  it("asks GitHub Actions to mask the value in the rest of the log", () => {
+describe("registerSecret output (S3)", () => {
+  // ::add-mask::<value> would itself print the secret wherever stdout is redirected to a file instead of being
+  // read by the runner, so Witcher never writes the value anywhere.
+  it("never writes the value, also in GitHub Actions", () => {
     const writes: string[] = [];
     jest.spyOn(process.stdout, "write").mockImplementation((chunk: string | Uint8Array) => {
       writes.push(String(chunk));
       return true;
     });
-    registerSecret("masked-value", { GITHUB_ACTIONS: "true" });
-    registerSecret("masked-value", { GITHUB_ACTIONS: "true" });
-    registerSecret("not-masked", {});
-    expect(writes).toEqual(["::add-mask::masked-value\n"]);
+    process.env.GITHUB_ACTIONS = "true";
+    registerSecret("masked-value");
+    delete process.env.GITHUB_ACTIONS;
+    expect(writes.join("")).not.toContain("masked-value");
   });
 });

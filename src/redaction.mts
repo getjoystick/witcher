@@ -1,18 +1,19 @@
 import util from "node:util";
 
-// Keeps secrets out of Witcher's output. Values registered here (from WITCHER_VAR_* variables, the secrets file
-// and captured variables marked sensitive) are replaced with [redacted] in everything printed through the console,
-// and in GitHub Actions they are also masked in the rest of the job log.
+// Keeps secrets out of Witcher's output. Values registered here (from WITCHER_VAR_* variables, the secrets file,
+// captured variables marked sensitive and the Joystick API key) are replaced with [redacted] in everything printed
+// through the console. Witcher does not emit GitHub's ::add-mask::, because that line itself contains the secret
+// wherever stdout is redirected to a file rather than read by the runner.
 
 export const REDACTED = "[redacted]";
-// Shorter values would redact ordinary text (and are not plausible secrets).
-const MIN_SECRET_LENGTH = 4;
+// Shorter values would redact ordinary text such as "test" or "prod" (and are not plausible secrets).
+const MIN_SECRET_LENGTH = 8;
 
 const secrets = new Set<string>();
 // Longest first, so a secret that contains another is replaced whole.
 let ordered: string[] = [];
 
-export function registerSecret(value: unknown, env: Record<string, string | undefined> = process.env) {
+export function registerSecret(value: unknown) {
   if (typeof value !== "string" && typeof value !== "number") {
     return;
   }
@@ -22,14 +23,6 @@ export function registerSecret(value: unknown, env: Record<string, string | unde
   }
   secrets.add(text);
   ordered = [...secrets].sort((a, b) => b.length - a.length);
-  if (env.GITHUB_ACTIONS === "true") {
-    // GitHub masks each line of a value separately.
-    for (const line of text.split(/\r?\n/)) {
-      if (line.length >= MIN_SECRET_LENGTH) {
-        process.stdout.write(`::add-mask::${line}\n`);
-      }
-    }
-  }
 }
 
 export function clearSecrets() {

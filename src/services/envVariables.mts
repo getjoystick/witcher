@@ -34,7 +34,7 @@ export function readEnvVariable(
 
   if (type === undefined) {
     // Text from the environment is treated as a secret; typed numbers and booleans are not.
-    registerSecret(value, env);
+    registerSecret(value);
     return value;
   }
   if (type === "number") {

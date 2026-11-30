@@ -1,5 +1,6 @@
 import { Joystick } from "@getjoystick/joystick-js";
 import { ConfigLoader } from "../loaderInterface.mjs";
+import { registerSecret } from "../../../redaction.mjs";
 import { SetupConfigRaw, TestUnitsConfigRaw } from "src/models/models.mjs";
 import setupConfigValidator, { InvalidSetupConfigError } from "../validators/setupConfig.mjs";
 
@@ -10,6 +11,8 @@ export default class JoystickLoader implements ConfigLoader {
     apiKey: string,
     private configName: string,
   ) {
+    // Keep the key out of the output, for example in an error that carries the request headers.
+    registerSecret(apiKey);
     this.joystick = new Joystick({
       apiKey,
       options: {

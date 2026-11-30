@@ -2,7 +2,7 @@
 import DatabaseServiceInterface from "./services/db/databaseServiceInterface.mjs";
 import { TableToCheck, PathToVariableMap, DebugResponseOptions, ParsedValue } from "./models/models.mjs";
 import { AxiosResponse } from "axios";
-import { isSensitiveHeader, REDACTED, registerSecret } from "./redaction.mjs";
+import { isSensitiveHeader, redact, REDACTED, registerSecret } from "./redaction.mjs";
 
 type Path = (string | number)[];
 
@@ -189,10 +189,9 @@ export const setTestRunVariablesFromResponse = (
     }
 
     // if testRunVariables[map.variableName] is longer than 20 characters, truncate it and add ...
-    const variableConsoleLogDisplay =
-      testRunVariables[map.variableName].toString().length > 20
-        ? testRunVariables[map.variableName].toString().substring(0, 20) + "..."
-        : testRunVariables[map.variableName].toString();
+    // Redact before truncating: console redaction cannot match a truncated secret.
+    const display = redact(testRunVariables[map.variableName].toString());
+    const variableConsoleLogDisplay = display.length > 20 ? display.substring(0, 20) + "..." : display;
 
     // console log the variable name and value
     console.log(`📌 '${map.variableName}' SET AS: ${variableConsoleLogDisplay}`);

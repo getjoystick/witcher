@@ -160,7 +160,7 @@ WITCHER_API_KEY="$JOYSTICK_API_KEY" npx witcher joystick --configId 'test-webser
 npx witcher joystick --profile dev1 --configId 'test-webserver-setup'
 ```
 
-Witcher takes the key from `--apiKey`, then `--profile`, then `WITCHER_API_KEY`. Avoid `--apiKey 'xxxxxxxxxxx'` where you can: a key on the command line ends up in shell history and is visible to other users in process lists.
+Witcher takes the key from `--apiKey` or `--profile` (passing both is an error), otherwise from `WITCHER_API_KEY`. Avoid `--apiKey 'xxxxxxxxxxx'` where you can: a key on the command line ends up in shell history and is visible to other users in process lists.
 
 The application will exit with code `0` if all tests passed and `1` if at least one test failed.
 
@@ -225,7 +225,8 @@ This is entry point / starting point of a test run. This should be a .json file 
 
 - You can show details of a failed request (error code, message, method and URL) by setting `testRunnerOptions.debugResponseOptions.showRequestErrors`.
 - You can show the full response status code, headers and body by setting the options in the Test Setup config `testRunnerOptions.debugResponseOptions` object. Reference testSetup.json for usage.
-- Secrets are kept out of the output, debug output included. Values of `${ env.WITCHER_VAR_* }` variables, everything in the secrets file, and variables set with `"sensitive": true` are replaced with `[redacted]` wherever they would be printed. Response headers that carry credentials (`authorization`, `cookie`, `set-cookie`, and names containing `api-key`, `token`, `secret`, `password` or `session`) are always shown as `[redacted]`. In GitHub Actions, these values are also masked in the rest of the job log.
+- Witcher keeps secrets out of its output, debug output included. The Joystick API key, values of `${ env.WITCHER_VAR_* }` variables, everything in the secrets file, and variables set with `"sensitive": true` are replaced with `[redacted]` wherever Witcher would print them. Values shorter than 8 characters are not treated as secrets. Every `WITCHER_VAR_*` value is treated as a secret, so a non-secret value there (such as a base URL) is redacted too. Response headers that carry credentials (`authorization`, `cookie`, `set-cookie`, and names containing `api-key`, `token`, `secret`, `password` or `session`) are always shown as `[redacted]`.
+- Witcher does not register these values with GitHub Actions' log masking, so later steps of a CI job can still print them. Store them as GitHub secrets, which GitHub masks everywhere.
 
 ## The Secrets Config
 
