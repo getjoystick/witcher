@@ -1,8 +1,9 @@
 // import the response type from axios since the global Response type won't work.
 import DatabaseServiceInterface from "./services/db/databaseServiceInterface.mjs";
-import { TableToCheck, PathToVariableMap, DebugResponseOptions, ParsedValue } from "./models/models.mjs";
+import { TableToCheck, PathToVariableMap, DebugResponseOptions } from "./models/models.mjs";
 import { AxiosResponse } from "axios";
 import { isSensitiveHeader, redact, REDACTED, registerSecret } from "./redaction.mjs";
+import { evaluateAssertion, parseAssertion, parseValue } from "./assertions.mjs";
 
 type Path = (string | number)[];
 
@@ -344,225 +345,25 @@ export const checkTableRowCountDelta = async (
   return true;
 };
 
-const lengthAssertionRegex = /^length\s*(>=|<=|>|<|=|!=)\s*(\d+)$/;
-const typeAssertionRegex = /^typeof\s*(string|number|boolean|object|array|null)$/;
-const operatorAssertionRegex = /^value\s*(>=|<=|>|<|=|!=)\s*('?.*'?)$/;
+// Assertion parsing and evaluation live in assertions.mts; these wrappers keep the existing API.
+export { parseValue };
 
 export const validateAssertion = (path: string, assertion: string): void => {
-  if (assertion === "exists") {
-    return;
-  }
-  const lengthRegexMatch = assertion.match(lengthAssertionRegex);
-  if (lengthRegexMatch) {
-    return;
-  }
-  const typeRegexMatch = assertion.match(typeAssertionRegex);
-  if (typeRegexMatch) {
-    return;
-  }
-  const operatorRegexMatch = assertion.match(operatorAssertionRegex);
-  if (operatorRegexMatch) {
-    const operator = operatorRegexMatch[1];
-    const secondValue = parseValue(operatorRegexMatch[2]);
-    assertValueComparableByOperator(path, secondValue, operator);
-    return;
-  }
-
-  throw new Error(`Error: assertion with path=${path} and assertion=${assertion} is not valid.`);
+  parseAssertion(path, assertion);
 };
 
-// Asserts that the value at the path corresponds to the assertion. We support the following assertions:
-// - exists: the value at the path must exist
-// - length [<,>,<=,>=,=,!=] X: the length of the value at the path must match the comparison against X
-// - value [<,>,<=,>=,=,!=] X: the value at the path must match the comparison against X
-// - typeof [string, number, boolean, object, array, null]: the type of the value at the path must match the comparison
-export const checkAssertion = (path: string, value: any, assertion: string, printErrorMessage: boolean): boolean => {
-  // check if "exists" syntax is used and if so, check that the value exists
-  if (assertion === "exists") {
-    return checkOperationForPath(path, value, "exists", undefined, printErrorMessage);
-  }
-  // check if "length" syntax is used using regex and if so, check that the length of the value matches the assertion
-  const lengthRegexMatch = assertion.match(lengthAssertionRegex);
-  if (lengthRegexMatch) {
-    const operator = lengthRegexMatch[1];
-    const secondValue = parseInt(lengthRegexMatch[2]);
-    if (value === undefined) {
-      return checkOperationForPath(path, value, operator, secondValue, printErrorMessage);
-    }
-    if (typeof value?.length !== "number") {
-      if (printErrorMessage) {
-        console.error(
-          `🛂 ❌ Assertion Failed for "${path}": Responded with a value that has no length. Expecting length ${operator} ${secondValue}.`,
-        );
-      }
-      return false;
-    }
-    return checkOperationForPath(path, value.length, operator, secondValue, printErrorMessage);
-  }
-  // check if "typeof" syntax is used using regex and if so, check that the type of the value matches the assertion
-  const typeRegexMatch = assertion.match(typeAssertionRegex);
-  if (typeRegexMatch) {
-    const type = typeRegexMatch[1];
-    return checkOperationForPath(path, actualType(value), "typeof", type, printErrorMessage);
-  }
-  // check if "value" syntax is used using regex and if so, check that the value matches the assertion
-  const operatorRegexMatch = assertion.match(operatorAssertionRegex);
-  if (operatorRegexMatch) {
-    const operator = operatorRegexMatch[1];
-    const secondValue = parseValue(operatorRegexMatch[2]);
-    return checkOperationForPath(path, value, operator, secondValue, printErrorMessage);
-  }
-
-  throw new Error(`Error: assertion with path=${path} and assertion=${assertion} is not valid.`);
-};
-
-// asserts that value can be compared using [>=, <=, >, <] operators
-function assertValueComparableByOperator(path: string, value: any, operator: string): asserts value is number | string {
-  if ([">=", "<=", "<", ">"].indexOf(operator) > -1 && ["number", "string"].indexOf(typeof value) === -1) {
-    throw new Error(
-      `Error: assertion with path=${path} is invalid. Value ${value} is not comparable using operator ${operator}`,
-    );
-  }
-}
-
-// The type names used by "typeof" assertions: like `typeof`, but null and arrays get their own names.
-function actualType(value: unknown): string {
-  if (value === null) {
-    return "null";
-  }
-  if (Array.isArray(value)) {
-    return "array";
-  }
-  return typeof value;
-}
-
-// Ordering operators compare numbers with numbers and strings with strings. A numeric string (node-pg returns
-// bigint and numeric columns as strings) is compared as a number. Returns undefined when not comparable.
-function toOrderable(value: unknown, expected: number | string): number | string | undefined {
-  if (typeof expected === "number") {
-    if (typeof value === "number") {
-      return value;
-    }
-    if (typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value))) {
-      return Number(value);
-    }
-    return undefined;
-  }
-  return typeof value === "string" ? value : undefined;
-}
-
-const orderingExpectation: Record<string, string> = {
-  ">=": "to be at least",
-  "<=": "to be at most",
-  ">": "greater than",
-  "<": "less than",
-};
-
-// a function that asserts that path in the response matches a math operator
-function checkOperationForPath(
+// Asserts that the value at the path corresponds to the assertion (see assertions.mts for the syntax).
+export const checkAssertion = (
   path: string,
-  value: any,
-  operator: string,
-  secondValue: ParsedValue,
+  value: unknown,
+  assertion: string,
   printErrorMessage: boolean,
-): boolean {
-  const errorMessagePrefix = `🛂 ❌ Assertion Failed for "${path}":`;
-
-  assertValueComparableByOperator(path, secondValue, operator);
-  // A missing value fails every operator: e.g. "value != 1" must not pass because the field was renamed.
-  if (operator !== "exists" && operator !== "typeof" && value === undefined) {
-    if (printErrorMessage) {
-      console.error(`${errorMessagePrefix} Expecting response to have a value at this location.`);
-    }
-    return false;
+): boolean => {
+  const result = evaluateAssertion(path, value, parseAssertion(path, assertion));
+  if (!result.pass && printErrorMessage) {
+    console.error(result.message);
   }
-  switch (operator) {
-    case "exists":
-      if (value === undefined) {
-        if (printErrorMessage) {
-          console.error(`${errorMessagePrefix} Expecting response to have a value at this location.`);
-        }
-        return false;
-      }
-      break;
-    case ">=":
-    case "<=":
-    case ">":
-    case "<": {
-      const actual = toOrderable(value, secondValue);
-      if (actual === undefined) {
-        if (printErrorMessage) {
-          console.error(
-            `${errorMessagePrefix} Responded with ${JSON.stringify(value)} (${actualType(value)}), which cannot be compared with ${secondValue} using ${operator}.`,
-          );
-        }
-        return false;
-      }
-      const passed =
-        operator === ">="
-          ? actual >= secondValue
-          : operator === "<="
-            ? actual <= secondValue
-            : operator === ">"
-              ? actual > secondValue
-              : actual < secondValue;
-      if (!passed) {
-        if (printErrorMessage) {
-          console.error(
-            `${errorMessagePrefix} Responded with ${value}. Expecting response ${orderingExpectation[operator]} ${secondValue}.`,
-          );
-        }
-        return false;
-      }
-      break;
-    }
-    case "=":
-      if (value !== secondValue) {
-        if (printErrorMessage) {
-          console.error(`${errorMessagePrefix} Responded with ${value}. Expecting response to equal ${secondValue}.`);
-        }
-        return false;
-      }
-      break;
-    case "!=":
-      if (value === secondValue) {
-        if (printErrorMessage) {
-          console.error(
-            `${errorMessagePrefix} Responded with ${value}. Expecting response NOT equal to ${secondValue}.`,
-          );
-        }
-        return false;
-      }
-      break;
-    case "typeof":
-      if (value !== secondValue) {
-        if (printErrorMessage) {
-          console.error(`${errorMessagePrefix} Value is of type ${value}. Expecting type ${secondValue}.`);
-        }
-        return false;
-      }
-      break;
-    default:
-      throw new Error(`Error in assertion with path ${path}: Unknown assertion operator '${operator}'`);
-  }
-  return true;
-}
-
-// Parses a value from string. We support only boolean, number and string
-export const parseValue = (value: string): ParsedValue => {
-  if (value === "true") {
-    return true;
-  }
-  if (value === "false") {
-    return false;
-  }
-  if (!isNaN(Number(value))) {
-    return Number(value);
-  }
-  if (value.match(/^'.*'$/)) {
-    return value.substring(1, value.length - 1);
-  }
-  throw new Error(`Error: Value ${value} is not a valid value. Maybe you need to add single quotes?`);
+  return result.pass;
 };
 
 export const getUTCTimeNowString = (): string => {
