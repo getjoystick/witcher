@@ -25,6 +25,17 @@ export function registerSecret(value: unknown) {
   ordered = [...secrets].sort((a, b) => b.length - a.length);
 }
 
+// Registers every string and number in a value, however deeply nested (e.g. a whole secrets file section).
+export function registerSecretValues(value: unknown): void {
+  if (typeof value === "string" || typeof value === "number") {
+    registerSecret(value);
+  } else if (Array.isArray(value)) {
+    value.forEach(registerSecretValues);
+  } else if (value !== null && typeof value === "object") {
+    Object.values(value).forEach(registerSecretValues);
+  }
+}
+
 export function clearSecrets() {
   secrets.clear();
   ordered = [];

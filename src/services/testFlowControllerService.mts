@@ -29,7 +29,7 @@ const errorMessage = (e: unknown): string => {
   return e instanceof Error ? e.message : String(e);
 };
 import { resolveEnvReferences } from "./envVariables.mjs";
-import { registerSecret } from "../redaction.mjs";
+import { registerSecretValues } from "../redaction.mjs";
 
 export type RunOutcome = "passed" | "failed" | "error";
 
@@ -164,9 +164,16 @@ export class TestFlowControllerService {
   private async runTestLogic(setupConfig: SetupConfigRaw): Promise<boolean> {
     const secrets = this.secretsLoader ? await this.secretsLoader() : {};
     // Everything in the secrets file is a secret: keep it out of the output.
-    Object.values(secrets.initialTestRunVariables ?? {}).forEach((value) => registerSecret(value));
-    const dbOptionsFromSecrets = secrets.databaseConnectionOptions as { password?: string } | undefined;
-    registerSecret(dbOptionsFromSecrets?.password);
+    // Every value of initialTestRunVariables (nested too), and the database user, password and certificate.
+    // Host, port and database name are not secrets, and redacting e.g. "localhost" would garble URLs.
+    registerSecretValues(secrets.initialTestRunVariables);
+    const dbOptionsFromSecrets = secrets.databaseConnectionOptions as
+      { user?: string; password?: string; sslCertificate?: string } | undefined;
+    registerSecretValues([
+      dbOptionsFromSecrets?.user,
+      dbOptionsFromSecrets?.password,
+      dbOptionsFromSecrets?.sslCertificate,
+    ]);
     const initialTestRunVariables =
       setupConfig.initialTestRunVariables || secrets.initialTestRunVariables
         ? // Secrets are merged key by key, and `${ env.WITCHER_VAR_* }` references are resolved here, once.

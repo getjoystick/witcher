@@ -374,7 +374,9 @@ describe("run outcome (exit code 2)", () => {
     ]);
     expect(outcome).toBe("error");
     expect(report.success).toBe(false);
-    expect(report.error).toBe("Test config validation failed.");
+    expect(report.error).toBe(
+      'Test config validation failed: /testUnits/0/validation must NOT have additional properties: "statuscode"',
+    );
   });
 
   it("is error for an unsupported DBMS", async () => {
@@ -552,5 +554,13 @@ describe("invalid secrets file", () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("report error details (review c3)", () => {
+  it("names the variable used before it is set", async () => {
+    const { outcome, report } = await run([unit("early", {}, "/json?x=${ notYet }")]);
+    expect(outcome).toBe("error");
+    expect(report.error).toBe('Test Unit "early" attempts to use variable "${ notYet }" before it is set.');
   });
 });

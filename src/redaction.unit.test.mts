@@ -1,5 +1,12 @@
 import { jest } from "@jest/globals";
-import { clearSecrets, installConsoleRedaction, isSensitiveHeader, redact, registerSecret } from "./redaction.mjs";
+import {
+  clearSecrets,
+  installConsoleRedaction,
+  isSensitiveHeader,
+  redact,
+  registerSecret,
+  registerSecretValues,
+} from "./redaction.mjs";
 
 // S3: debug output printed request headers, response headers and bodies, and captured values in full, so API keys
 // and tokens ended up in CI logs (which mask only registered GitHub secrets).
@@ -72,5 +79,12 @@ describe("registerSecret output (S3)", () => {
     registerSecret("masked-value");
     delete process.env.GITHUB_ACTIONS;
     expect(writes.join("")).not.toContain("masked-value");
+  });
+});
+
+describe("registerSecretValues (review c2)", () => {
+  it("registers every string and number, however deeply nested", () => {
+    registerSecretValues({ a: "first-secret-1", b: { c: ["second-secret-2", 123456789] }, d: true, e: null });
+    expect(redact("first-secret-1 second-secret-2 123456789 true")).toBe("[redacted] [redacted] [redacted] true");
   });
 });

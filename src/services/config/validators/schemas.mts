@@ -75,7 +75,7 @@ export const SetupConfigSchema = Type.Object(
   { additionalProperties: false },
 );
 
-// Unlike the setup and test units configs, the secrets config has never rejected unknown root keys.
+// Like the setup and test units configs, the secrets config rejects unknown root keys.
 export const SecretsConfigSchema = Type.Object(
   {
     $schema: SchemaKey,

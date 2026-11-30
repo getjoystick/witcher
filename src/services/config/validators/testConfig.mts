@@ -1,3 +1,4 @@
+import { InvalidSetupConfigError } from "./setupConfig.mjs";
 import { formatValidationError } from "./shared.mjs";
 import Ajv from "ajv";
 import { TestUnitsConfigSchema } from "./schemas.mjs";
@@ -21,7 +22,10 @@ export const validateConfigsAndExtractTestSet = (
       testUnitsConfigValidator.errors?.forEach((error) => {
         console.error(`    ${formatValidationError(error)}`);
       });
-      throw new Error(`Test config validation failed.`);
+      throw new InvalidSetupConfigError(
+        `Test config validation failed.`,
+        testUnitsConfigValidator.errors?.map(formatValidationError) ?? [],
+      );
     }
 
     tests = tests.concat(testsUnitsConfigs[i].testUnits);
@@ -57,7 +61,7 @@ export const validateConfigsAndExtractTestSet = (
               `${match[1]}` +
               ` }" before it is set. Please set the variable before using it.`,
           );
-          throw new Error(`Attempting to use variable prior to assignment`);
+          throw new Error(`Test Unit "${test.name}" attempts to use variable "\${ ${match[1]} }" before it is set.`);
         }
       }
     }
