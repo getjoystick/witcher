@@ -311,3 +311,25 @@ describe("debug output does not leak secrets (S3)", () => {
     expect(text).not.toContain("tok-abcdef");
   });
 });
+
+// B10: only validation errors were printed; a missing file, bad JSON, a bad API key or a network error printed just
+// "There was an error loading the test setup config".
+describe("root config load errors (B10)", () => {
+  it("prints the reason the setup config could not be loaded", async () => {
+    const loader: ConfigLoader = {
+      loadAndValidateRootConfig: async () => {
+        throw new Error("ENOENT: no such file or directory, open 'missing.json'");
+      },
+      loadTestUnitsConfigs: async () => [],
+    };
+    const service = new TestFlowControllerService(
+      loader,
+      undefined,
+      { [Option.Interactive]: false, [Option.StopOnFailure]: true },
+      async () => true,
+    );
+    const result = await service.runTests();
+    expect(result.success).toBe(false);
+    expect(output.join("\n")).toContain("ENOENT: no such file or directory, open 'missing.json'");
+  });
+});

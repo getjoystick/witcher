@@ -1,3 +1,4 @@
+import { formatValidationError } from "../validators/shared.mjs";
 import { readdir } from "fs/promises";
 import { getLocalConfigDir } from "../local/list.mjs";
 import path, { dirname } from "path";
@@ -52,7 +53,7 @@ export async function loadAndValidateSecret(secretFilePath: string) {
     throw new InvalidSetupConfigError(
       `Secrets config validation failed.`,
       secretsConfigValidator.errors?.map((error) => {
-        return `${error.instancePath} ${error.message}`;
+        return formatValidationError(error);
       }) || [],
     );
   }

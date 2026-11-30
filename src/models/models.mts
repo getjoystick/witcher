@@ -7,7 +7,7 @@ export type TestConfig = {
   name: string;
   description?: string;
   validation?: {
-    statusCode?: number | string[]; // Optional. If not present, then expecting 200
+    statusCode?: number | (string | number)[]; // Optional. If not present, then expecting 200
     tablesToCheck?: TableToCheck[]; // Optional.
     assertions?: Assertion[]; // Optional.
     tablesHaveNoUnexpectedRowCountChanges?: boolean; // Optional.

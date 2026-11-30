@@ -1,3 +1,4 @@
+import { formatValidationError } from "../validators/shared.mjs";
 import { Joystick } from "@getjoystick/joystick-js";
 import { ConfigLoader } from "../loaderInterface.mjs";
 import { registerSecret } from "../../../redaction.mjs";
@@ -37,7 +38,7 @@ export default class JoystickLoader implements ConfigLoader {
       throw new InvalidSetupConfigError(
         `Setup config validation failed.`,
         setupConfigValidator.errors?.map((error) => {
-          return `${error.instancePath} ${error.message}`;
+          return formatValidationError(error);
         }) || [],
       );
     }

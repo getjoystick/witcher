@@ -14,6 +14,7 @@ import {
   responseLoggingAndDiagnostics,
   setTestRunVariablesFromResponse,
   FetchUtils,
+  randomHash,
   checkAssertion,
   variableRegex,
   typedVariableRegex,
@@ -50,7 +51,7 @@ export default class TestRunnerService {
   ) {
     // Set a unique testRunHash for this test run.
     this.testRunVariables = initialTestRunVariables;
-    this.testRunVariables["testRunHash"] = Math.random().toString(36).substring(2, 8);
+    this.testRunVariables["testRunHash"] = randomHash();
 
     // TODO: refactor handling of optional dbService.
     if (typeof dbService !== "undefined") this.dbService = dbService;
@@ -261,7 +262,7 @@ export default class TestRunnerService {
   public static replaceVariables(testConfigRaw: TestConfig, variables: { [key: string]: string }): TestConfig {
     // Predefined variables are fixed for the whole test unit.
     const predefined: { [key: string]: unknown } = {
-      "random.hash": Math.random().toString(36).substring(2, 8),
+      "random.hash": randomHash(),
       "dateTime.now": getUTCTimeNowString(),
       "random.number": Math.floor(Math.random() * 10000),
     };

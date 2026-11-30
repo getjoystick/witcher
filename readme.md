@@ -194,7 +194,7 @@ This is entry point / starting point of a test run. This should be a .json file 
   // OPTIONAL: You can put any key:value pair here. They will be available in your test units. See the "Variables" section below for usage.
   "initialTestRunVariables": {
     "endpointRoot": "http://localhost:5001/",
-    "apiKey": "abc123"
+    "apiKey": "${ env.WITCHER_VAR_API_KEY }" // Read secrets from environment variables: see "Environment Variables" below.
   },
   // OPTIONAL: You don't need this object if you don't want to check a database for side-effects.
   "databaseConnectionOptions": {
@@ -212,7 +212,7 @@ This is entry point / starting point of a test run. This should be a .json file 
     "requestTimeoutMs": 30000, // OPTIONAL: fail a request that has not answered after this many milliseconds. Default 30000.
     // OPTIONAL. All params below are false by default if not set.
     "debugResponseOptions": {
-      "showRequestErrors": false, // Show the full request error (no response received).
+      "showRequestErrors": false, // Show the error code, message, method and URL of a failed request (no response received).
       "showStatusCode": false, // Show the status code of the response.
       "showHeaders": false, // Show all of the headers of the response.
       "showBody": false // Show the full body of the response.
@@ -258,7 +258,7 @@ This should be a .json file that is in the same folder as your root config.
 
 ```jsonc
 {
-    "testUnits": [...] // An array of Test Units
+  "testUnits": [] // An array of Test Units: see "A Single Test Unit" below.
 }
 ```
 
@@ -290,7 +290,7 @@ This is one Test Unit. It goes inside the "testUnits" array of the Test Units co
     "tablesToCheck": [
       {
         "tableName": "Widgets",
-        "expectedDelta": 1,
+        "expectedRowCountChange": 1,
         "rowChecks": [
           {
             "queryFilter": {
@@ -305,7 +305,7 @@ This is one Test Unit. It goes inside the "testUnits" array of the Test Units co
       },
       {
         "tableName": "ChangeLog",
-        "expectedDelta": 1
+        "expectedRowCountChange": 1
       }
     ],
     "assertions": [
@@ -382,6 +382,7 @@ You can set variables that can be used in subsequent tests using data from any p
 - `"myString": "Doing something with ${ myVar }!!"` is valid
 - `"myNumber": "${ random.number : number }"` is valid
 - `"myBoolean": "${ myBoolean : boolean }"` is valid
+- Spaces are optional: `"${myNumber:number}"` is the same as `"${ myNumber : number }"`. Variable names cannot contain `:`.
 
 ```jsonc
 {
@@ -407,10 +408,10 @@ You can set variables that can be used in subsequent tests using data from any p
 
 There are some special variables you can use.
 
-- `${ random.hash }` Will insert a random 8 character hash. The hash will be the same for any Test Unit but will be different for different Test Units.
+- `${ random.hash }` Will insert a random 6 character hash of lowercase letters and digits. The hash will be the same for any Test Unit but will be different for different Test Units.
 - `${ random.number }` Will insert a random number between 0-10000. The number will be the same for any Test Unit but will be different for different Test Units.
 - `${ testRunHash }` Will insert a hash that represents the current full test run. It will be the same everywhere you use it during one test run.
-- `${ dateTime.now }"` Will insert the date time as yyyy-mm-ddd hh:mm:ss.
+- `${ dateTime.now }` Will insert the current UTC date and time in ISO 8601 format, for example `2026-11-30T07:54:41Z`.
 
 ### Environment Variables
 
@@ -456,38 +457,39 @@ Simply add a `"validation"` object to the Test Unit. Usage reference below.
 ### Validation Usage Examples
 
 ```jsonc
-"validation": {
+{
+  "validation": {
     // OPTIONAL: "statusCode"
-    // If not set, will default to 200. You may have cases where non-200 is valid. Can be a range.
-    // Valid Examples: 200, ["200-299"], ["400-499", "200-299"]
+    // If not set, will default to 200. You may have cases where non-200 is valid.
+    // A code, or a list of codes and "NNN-NNN" ranges. Valid examples: 200, [201, 204], ["201"], ["200-299"], ["400-499", "200-299"]
     "statusCode": 400,
 
     // OPTIONAL: "tablesToCheck"
     // You must have a database configured in the Setup Config to use this feature.
     "tablesToCheck": [
-        {
-            "tableName": "MyTableName",
-            "expectedRowCountChange": 1, // Will do a count on the table before and after the test unit and compare the difference.
-            // OPTIONAL: rowChecks
-            "rowChecks": [
-                {
-                    // OPTIONAL: queryFilter. If not present, will return every check every row from the table.
-                    "queryFilter": {
-                        "widgetSlug": "witcher-widget-${ random.hash }" // the WHERE clause of a query. e.g. SELECT * from "MyTableName" WHERE "widgteSlug" = 'witcher-widget-${ random.hash }'
-                    },
-                    // OPTIONAL: rowCountAssertions. If not present, expecting row count > 0
-                    "rowCountAssertion": "value = 1", // make assertions on the count of rows that are returned.
-                    // OPTIONAL: columnChecks. Key:value pairs where the key is the column name and value is the assertion. If not present, no column checks will be performed.
-                    "columnChecks": {
-                        "productId": "value = '${ productId}'" // make assertions on the value in individual columns.
-                    }
-                }
-            ]
-        },
-        {
-            "tableName": "MyOtherTableName",
-            "expectedRowCountChange": -1
-        }
+      {
+        "tableName": "MyTableName",
+        "expectedRowCountChange": 1, // Will do a count on the table before and after the test unit and compare the difference.
+        // OPTIONAL: rowChecks
+        "rowChecks": [
+          {
+            // OPTIONAL: queryFilter. If not present, will return every check every row from the table.
+            "queryFilter": {
+              "widgetSlug": "witcher-widget-${ random.hash }" // the WHERE clause of a query. e.g. SELECT * from "MyTableName" WHERE "widgteSlug" = 'witcher-widget-${ random.hash }'
+            },
+            // OPTIONAL: rowCountAssertions. If not present, expecting row count > 0
+            "rowCountAssertion": "value = 1", // make assertions on the count of rows that are returned.
+            // OPTIONAL: columnChecks. Key:value pairs where the key is the column name and value is the assertion. If not present, no column checks will be performed.
+            "columnChecks": {
+              "productId": "value = '${ productId}'" // make assertions on the value in individual columns.
+            }
+          }
+        ]
+      },
+      {
+        "tableName": "MyOtherTableName",
+        "expectedRowCountChange": -1
+      }
     ],
 
     // OPTIONAL: "tablesHaveNoUnexpectedRowCountChanges"
@@ -498,35 +500,36 @@ Simply add a `"validation"` object to the Test Unit. Usage reference below.
 
     // OPTIONAL: "assertions"
     "assertions": [
-        {
-            "path": "responseBody.name",
-            "assertion": "exists" // a value at the path must exist.
-        },
-        {
-            "path": "responseBody.name",
-            "assertion": "typeof string" // "typeof [string, number, boolean, object, array, null]": the type of the value at the path must match the comparison.
-        },
-        {
-            "path": "responseBody.name",
-            "assertion": "value = 'myValue'" // "value [<,>,<=,>=,=,!=] X": the value at the path must match the comparison against X.
-        },
-        {
-            "path": "responseBody.count",
-            "assertion": "value >= 5" // <, >, <=, >= compare numbers with numbers and strings with strings; a numeric string such as "42" is compared as a number. A missing value fails every comparison, including "!=".
-        },
-        {
-            "path": "responseBody.name",
-            "assertion": "value = 'Hello, ${ myVar}'" // You can use variables previously set in assertions also.
-        },
-        {
-            "path": "responseBody.array",
-            "assertion": "length >= ${ someNumber }" // you can use variables in assertions!
-        },
-        {
-            "path": "responseHeader.myHeader",
-            "assertion": "value = 'hello'" // you can check headers as well.
-        }
+      {
+        "path": "responseBody.name",
+        "assertion": "exists" // a value at the path must exist.
+      },
+      {
+        "path": "responseBody.name",
+        "assertion": "typeof string" // "typeof [string, number, boolean, object, array, null]": the type of the value at the path must match the comparison.
+      },
+      {
+        "path": "responseBody.name",
+        "assertion": "value = 'myValue'" // "value [<,>,<=,>=,=,!=] X": the value at the path must match the comparison against X.
+      },
+      {
+        "path": "responseBody.count",
+        "assertion": "value >= 5" // <, >, <=, >= compare numbers with numbers and strings with strings; a numeric string such as "42" is compared as a number. A missing value fails every comparison, including "!=".
+      },
+      {
+        "path": "responseBody.name",
+        "assertion": "value = 'Hello, ${ myVar}'" // You can use variables previously set in assertions also.
+      },
+      {
+        "path": "responseBody.array",
+        "assertion": "length >= ${ someNumber }" // you can use variables in assertions!
+      },
+      {
+        "path": "responseHeader.myHeader",
+        "assertion": "value = 'hello'" // you can check headers as well.
+      }
     ]
+  }
 }
 ```
 

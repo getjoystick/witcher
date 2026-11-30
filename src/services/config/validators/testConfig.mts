@@ -1,3 +1,4 @@
+import { formatValidationError } from "./shared.mjs";
 import Ajv from "ajv";
 import { Assertion, PathToVariableMap, TableToCheck, TestConfig, TestUnitsConfigRaw } from "../../../models/models.mjs";
 import { validateAssertion, variableRegexFullSyntax } from "../../../helpers.mjs";
@@ -28,6 +29,7 @@ export const testUnitsConfigValidator = new Ajv().compile({
               timeoutMs: { type: "integer", minimum: 1 },
             },
             required: ["method", "url"],
+            additionalProperties: false,
           },
           variablesToSet: {
             type: "array",
@@ -39,6 +41,7 @@ export const testUnitsConfigValidator = new Ajv().compile({
                 sensitive: { type: "boolean" },
               },
               required: ["variableName", "path"],
+              additionalProperties: false,
             },
           },
           validation: {
@@ -87,22 +90,30 @@ export const testUnitsConfigValidator = new Ajv().compile({
                       },
                     },
                     expectedRowCountChange: { type: "number" },
-                    additionalProperties: false,
                   },
                   required: ["tableName"],
+                  additionalProperties: false,
                 },
               },
+              // A code, or a list of codes and "NNN-NNN" ranges.
               statusCode: {
                 oneOf: [
-                  { type: "number" },
+                  { type: "integer", minimum: 100, maximum: 599 },
                   {
                     type: "array",
-                    items: { type: "string" },
+                    minItems: 1,
+                    items: {
+                      oneOf: [
+                        { type: "integer", minimum: 100, maximum: 599 },
+                        { type: "string", pattern: "^[1-5]\\d{2}(-[1-5]\\d{2})?$" },
+                      ],
+                    },
                   },
                 ],
               },
               tablesHaveNoUnexpectedRowCountChanges: { type: "boolean" },
             },
+            additionalProperties: false,
           },
         },
         required: ["name", "endpointDetails"],
@@ -125,7 +136,7 @@ export const validateConfigsAndExtractTestSet = (
     if (!testUnitsConfigValidator(testsUnitsConfigs[i])) {
       console.error(`    🛑 Test Units validation failed at index ${i}:`);
       testUnitsConfigValidator.errors?.forEach((error) => {
-        console.error(`    ${error.instancePath} ${error.message}`);
+        console.error(`    ${formatValidationError(error)}`);
       });
       throw new Error(`Test config validation failed.`);
     }

@@ -11,10 +11,17 @@ export function isPromptExit(error: unknown): boolean {
   return error instanceof Error && error.name === "ExitPromptError";
 }
 
-export const variableRegex = /\${\s*([^}\s]+)\s*}/g;
+// Variable names cannot contain ":", which separates the type: "${x:number}" is the same as "${ x : number }".
+export const variableRegex = /\${\s*([^}\s:]+)\s*}/g;
 // A whole string that is a typed variable, e.g. "${ count : number }".
-export const typedVariableRegex = /^\${\s*([^}\s]+)\s*:\s*(number|boolean)\s*}$/;
-export const variableRegexFullSyntax = /\${\s*([^}\s]+)(\s*:\s*(number|boolean))?\s*}/g;
+export const typedVariableRegex = /^\${\s*([^}\s:]+)\s*:\s*(number|boolean)\s*}$/;
+export const variableRegexFullSyntax = /\${\s*([^}\s:]+)(\s*:\s*(number|boolean))?\s*}/g;
+
+// A random 6-character hash of lowercase letters and digits, for ${ random.hash } and ${ testRunHash }.
+export const randomHash = (): string => {
+  const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
+  return Array.from({ length: 6 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join("");
+};
 export class FetchUtils {
   /**
    * Navigates an object using a given path.
@@ -190,7 +197,8 @@ export const setTestRunVariablesFromResponse = (
 
     // if testRunVariables[map.variableName] is longer than 20 characters, truncate it and add ...
     // Redact before truncating: console redaction cannot match a truncated secret.
-    const display = redact(testRunVariables[map.variableName].toString());
+    // String(): a captured value may be null.
+    const display = redact(String(testRunVariables[map.variableName]));
     const variableConsoleLogDisplay = display.length > 20 ? display.substring(0, 20) + "..." : display;
 
     // console log the variable name and value
@@ -562,16 +570,13 @@ export const getUTCTimeNowString = (): string => {
   return now.toISOString().substring(0, 19) + "Z";
 };
 
-export const checkStatusCode = (statusCode: number, expectedStatusCode: number | string[]): boolean => {
+// Expected status codes: a number, or a list of codes and "NNN-NNN" ranges, e.g. [201, "204", "300-399"].
+export const checkStatusCode = (statusCode: number, expectedStatusCode: number | (string | number)[]): boolean => {
   if (typeof expectedStatusCode === "number") {
     return statusCode === expectedStatusCode;
-  } else {
-    for (const range of expectedStatusCode) {
-      const [from, to] = range.split("-");
-      if (statusCode >= parseInt(from) && statusCode <= parseInt(to)) {
-        return true;
-      }
-    }
-    return false;
   }
+  return expectedStatusCode.some((expected) => {
+    const [from, to = from] = String(expected).split("-");
+    return statusCode >= parseInt(from) && statusCode <= parseInt(to);
+  });
 };

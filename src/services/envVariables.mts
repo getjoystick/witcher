@@ -53,8 +53,8 @@ export function readEnvVariable(
   return value;
 }
 
-const envReferenceRegex = /\${\s*(env\.[^}\s]+)\s*}/g;
-const typedEnvReferenceRegex = /^\${\s*(env\.[^}\s]+)\s*:\s*(number|boolean)\s*}$/;
+const envReferenceRegex = /\${\s*(env\.[^}\s:]+)\s*}/g;
+const typedEnvReferenceRegex = /^\${\s*(env\.[^}\s:]+)\s*:\s*(number|boolean)\s*}$/;
 
 // Resolves `${ env.NAME }` references in the values of initialTestRunVariables. Other references are left as they
 // are: initial variables are not substituted otherwise.

@@ -45,6 +45,10 @@ export class TestFlowControllerService {
       }
 
       console.error("\n🤕 Oh no! There was an error loading the test setup config");
+      // Say why: a missing file, invalid JSON, a rejected Joystick API key or a network error.
+      if (!(e instanceof InvalidSetupConfigError)) {
+        console.error(`   ${e instanceof Error ? e.message : String(e)}`);
+      }
 
       return { success: false };
     }

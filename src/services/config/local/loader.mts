@@ -1,3 +1,4 @@
+import { formatValidationError } from "../validators/shared.mjs";
 import { SetupConfigRaw, TestUnitsConfigRaw } from "src/models/models.mjs";
 import { ConfigLoader } from "../loaderInterface.mjs";
 import fs from "fs/promises";
@@ -25,7 +26,7 @@ export class LocalLoader implements ConfigLoader {
       throw new InvalidSetupConfigError(
         `Setup config validation failed.`,
         setupConfigValidator.errors?.map((error) => {
-          return `${error.instancePath} ${error.message}`;
+          return formatValidationError(error);
         }) || [],
       );
     }

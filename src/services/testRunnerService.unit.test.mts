@@ -153,3 +153,9 @@ describe("replaceVariables: ${ env.WITCHER_VAR_* } (S4)", () => {
     });
   });
 });
+
+describe("replaceVariables: typed variables without spaces (B10)", () => {
+  it("replaces ${n:number} and ${b:boolean} like the spaced form", () => {
+    expect(replace({ n: "${n:number}", b: "${b:boolean}" }, { n: 5, b: true })).toEqual({ n: 5, b: true });
+  });
+});

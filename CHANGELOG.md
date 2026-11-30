@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- Test unit configs with unknown keys now fail validation, naming the key (`/testUnits/0/validation must NOT have additional properties: "statuscode"`). Previously a typo in `endpointDetails`, `validation`, `tablesToCheck` or `variablesToSet` was silently ignored, so the check it was meant to configure never ran. The README examples used `expectedDelta`, which Witcher never read; use `expectedRowCountChange`.
+- `validation.statusCode` must be a status code (100–599) or a non-empty list of codes and `"NNN-NNN"` ranges. Values that could never match, such as `["2xx"]` or `["201 "]`, are now rejected. A single code in a list (`["201"]` or `[201]`) now works; it used to fail with `Expected: 201 | Got: 201`.
 - Requests now time out after 30 seconds by default and fail the test unit ("Request timed out after 30000 ms."). Previously an endpoint that never answered hung the run indefinitely. Set `testRunnerOptions.requestTimeoutMs` for the run, or `endpointDetails.timeoutMs` for one test unit. `testRunnerOptions.debugResponseOptions` is no longer required when `testRunnerOptions` is set.
 - MySQL: the `mysql`/`promise-mysql` driver is replaced by `mysql2`. MySQL 8 and later now work (the old driver failed with `ER_NOT_SUPPORTED_AUTH_MODE`), but need TLS: set `ssl: true` or `sslCertificatePath`. See the README.
 - MySQL: `tablesHaveNoUnexpectedRowCountChanges` now counts only the connected database. With broad grants it also counted `mysql`, `sys` and `performance_schema`, whose counts change on their own.
@@ -30,6 +32,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- When the setup config cannot be loaded, Witcher now prints why (missing file, invalid JSON, a rejected Joystick API key or a network error). It used to print only "There was an error loading the test setup config".
+- Typed variables without spaces, such as `${x:number}`, work like `${ x : number }`. Validation used to fail with "attempts to use variable before it is set".
+- A variable captured from a `null` response value no longer crashes the test unit with a `TypeError`.
+- `${ random.hash }` and `${ testRunHash }` are always 6 characters; they were occasionally shorter. The README described `random.hash` as 8 characters and `${ dateTime.now }` as `yyyy-mm-dd hh:mm:ss`; it is ISO 8601 UTC (`2026-11-30T07:54:41Z`).
+- README examples now parse and validate; a unit test keeps them that way.
 - A run that stops at the first failure now prints the test report, listing the failed test and the tests that did not run. Previously it ended with no summary.
 - An error in one assertion or test unit no longer aborts the whole run. A missing response header fails an `exists` assertion instead of crashing, a `null` along a body path counts as no value, and an exception inside a test unit (for example a variable that a failed earlier test should have set) fails that test unit only.
 - Response headers are looked up case-insensitively: `responseHeader.X-Custom` finds `x-custom`.
