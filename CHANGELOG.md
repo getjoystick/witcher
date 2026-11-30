@@ -5,25 +5,35 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] - 0.4.0
+## [0.4.0] - 2026-11-30
+
+Witcher 0.4.0 fixes assertions that passed without checking anything, makes runs fit for CI (timeouts, exit codes, JUnit and JSON reports) and keeps secrets out of configs and logs. Several changes can turn a green suite red; each such failure points at a check that was not doing what it claimed.
+
+**Upgrading from 0.3.x:**
+
+1. Use Node.js 22.13 or newer.
+2. In CI, treat exit code `1` as "tests failed" and `2` as "Witcher could not run the tests".
+3. Run your suites once and read new failures: assertions that used to pass vacuously, and config typos that used to be ignored, now fail with a message.
+4. MySQL 8: set `ssl: true` or `sslCertificatePath` in `databaseConnectionOptions`.
+5. Endpoints slower than 30 seconds: set `testRunnerOptions.requestTimeoutMs` or `endpointDetails.timeoutMs`.
+6. Optional: move API keys out of configs into `WITCHER_VAR_*` environment variables (`${ env.WITCHER_VAR_NAME }`) or the secrets file, and the Joystick key into `WITCHER_API_KEY`.
 
 ### Breaking
 
-- The secrets file rejects unknown keys, naming them (`Secrets config validation failed: must NOT have additional properties: "databaseConnectionOption"`). Previously any key was accepted, so a typo in `databaseConnectionOptions` silently turned database checks off. Allowed keys: `databaseConnectionOptions`, `initialTestRunVariables` and `$schema`.
-- **Exit code 2 when Witcher could not run the tests.** Exit code 1 now means only that a test unit failed. Exit code 2 covers CLI usage errors (unknown command or option, missing argument), a missing Joystick API key, a setup, secrets or test units config that cannot be loaded or is invalid (including an unset `WITCHER_VAR_*` variable), an unsupported or unreachable database, and a run that exits before it finishes. CI scripts that check for exactly 1 need updating. The database connection is now checked before the first test unit, so an unreachable database fails the run up front instead of failing every database check.
-- Test unit configs with unknown keys now fail validation, naming the key (`/testUnits/0/validation must NOT have additional properties: "statuscode"`). Previously a typo in `endpointDetails`, `validation`, `tablesToCheck` or `variablesToSet` was silently ignored, so the check it was meant to configure never ran. The README examples used `expectedDelta`, which Witcher never read; use `expectedRowCountChange`.
-- `validation.statusCode` must be a status code (100–599) or a non-empty list of codes and `"NNN-NNN"` ranges. Values that could never match, such as `["2xx"]` or `["201 "]`, are now rejected. A single code in a list (`["201"]` or `[201]`) now works; it used to fail with `Expected: 201 | Got: 201`. Status classes such as `"2xx"` or `"5XX"` are accepted too, meaning `"200-299"` and `"500-599"`.
-- Requests now time out after 30 seconds by default and fail the test unit ("Request timed out after 30000 ms."). Previously an endpoint that never answered hung the run indefinitely. Set `testRunnerOptions.requestTimeoutMs` for the run, or `endpointDetails.timeoutMs` for one test unit. `testRunnerOptions.debugResponseOptions` is no longer required when `testRunnerOptions` is set.
-- MySQL: the `mysql`/`promise-mysql` driver is replaced by `mysql2`. MySQL 8 and later now work (the old driver failed with `ER_NOT_SUPPORTED_AUTH_MODE`), but need TLS: set `ssl: true` or `sslCertificatePath`. See the README.
-- MySQL: `tablesHaveNoUnexpectedRowCountChanges` now counts only the connected database. With broad grants it also counted `mysql`, `sys` and `performance_schema`, whose counts change on their own.
 - Node.js 22.13 or newer is required (`engines.node: ">=22.13"`). Node 18 and 20 are end of life.
-- Unknown commands and options now fail with `Unknown argument: ...` and exit code 1. Previously `witcher bogus` exited 0, and a mistyped option such as `--secrte` was ignored.
+- **Exit code 2 when Witcher could not run the tests.** Exit code 1 now means only that a test unit failed. Exit code 2 covers CLI usage errors (an unknown command such as `witcher bogus`, which used to exit 0; a mistyped option such as `--secrte`, which used to be ignored; a missing argument), a missing Joystick API key, a setup, secrets or test units config that cannot be loaded or is invalid (including an unset `WITCHER_VAR_*` variable), an unsupported or unreachable database, and a run that exits before it finishes. CI scripts that check for exactly 1 need updating. The database connection is now checked before the first test unit, so an unreachable database fails the run up front instead of failing every database check.
 - **Assertions that passed without checking anything now fail.** Suites that were green may turn red; each newly failing assertion was not testing what it claimed:
   - `value >=`, `<=`, `>`, `<` pass only when comparing numbers with numbers or strings with strings (a numeric string such as `"42"`, as node-pg returns for `bigint`/`numeric` columns, is compared as a number). Missing values, `null`, booleans, objects, dates and non-numeric strings now fail instead of passing.
   - Every `value` and `length` assertion fails when the path has no value. Previously `value != 1`, `value >= 5` and `length > 0` passed on a missing field.
   - `length` fails on values that have no length (objects, numbers, `null`).
   - `typeof object` no longer matches arrays or `null`; use `typeof array` / `typeof null`. `typeof null` now works (it could never pass before).
   - `tablesToCheck[].rowChecks` now run even when the table has no `expectedRowCountChange`. Previously they were skipped silently, with no output.
+- Test unit configs with unknown keys now fail validation, naming the key (`/testUnits/0/validation must NOT have additional properties: "statuscode"`). Previously a typo in `endpointDetails`, `validation`, `tablesToCheck` or `variablesToSet` was silently ignored, so the check it was meant to configure never ran. The README examples used `expectedDelta`, which Witcher never read; use `expectedRowCountChange`.
+- The secrets file rejects unknown keys, naming them (`Secrets config validation failed: must NOT have additional properties: "databaseConnectionOption"`). Previously any key was accepted, so a typo in `databaseConnectionOptions` silently turned database checks off. Allowed keys: `databaseConnectionOptions`, `initialTestRunVariables` and `$schema`.
+- `validation.statusCode` must be a status code (100–599) or a non-empty list of codes and `"NNN-NNN"` ranges. Values that could never match, such as `["2xx"]` or `["201 "]`, are now rejected. A single code in a list (`["201"]` or `[201]`) now works; it used to fail with `Expected: 201 | Got: 201`. Status classes such as `"2xx"` or `"5XX"` are accepted too, meaning `"200-299"` and `"500-599"`.
+- Requests now time out after 30 seconds by default and fail the test unit ("Request timed out after 30000 ms."). Previously an endpoint that never answered hung the run indefinitely. Set `testRunnerOptions.requestTimeoutMs` for the run, or `endpointDetails.timeoutMs` for one test unit. `testRunnerOptions.debugResponseOptions` is no longer required when `testRunnerOptions` is set.
+- MySQL: the `mysql`/`promise-mysql` driver is replaced by `mysql2`. MySQL 8 and later now work (the old driver failed with `ER_NOT_SUPPORTED_AUTH_MODE`), but need TLS: set `ssl: true` or `sslCertificatePath`. See the README.
+- MySQL: `tablesHaveNoUnexpectedRowCountChanges` now counts only the connected database. With broad grants it also counted `mysql`, `sys` and `performance_schema`, whose counts change on their own.
 
 ### Added
 
@@ -37,6 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A non-interactive run that never completes (for example, an HTTPS request through a proxy that drops the connection) now exits 2 with "Witcher exited before the test run finished", and still writes the `--reporter` report. Previously it could exit 0 without running any tests.
 - `witcher --version` printed the version of the project Witcher was installed in (the nearest `package.json`), not Witcher's.
 - When the setup config cannot be loaded, Witcher now prints why (missing file, invalid JSON, a rejected Joystick API key or a network error). It used to print only "There was an error loading the test setup config".
 - Typed variables without spaces, such as `${x:number}`, work like `${ x : number }`. Validation used to fail with "attempts to use variable before it is set".
@@ -52,7 +63,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Variable values containing `"`, `\` or a newline (for example a title captured from an API response) no longer crash the run with a `SyntaxError`, and a crafted value can no longer rewrite other fields of the request, such as redirecting its URL to another host. Variables are now substituted inside the parsed config instead of into its JSON text.
 - `${ random.number : number }` now has the same value throughout a test unit, as documented. It used to change at every occurrence.
 - Failure messages for `>=`, `<=`, `>`, `<` described the opposite expectation (for example `value >= 5` printed "Expecting response less than 5"). A failing `typeof array` now prints a message.
-- A non-interactive run that never completes (for example, an HTTPS request through a proxy that drops the connection) now exits 1 with "Witcher exited before the test run finished". Previously it could exit 0 without running any tests.
 - Ctrl+C at any interactive prompt now exits cleanly with "Thank you! See you soon!" instead of printing a stack trace or, at "continue the test run?", being ignored.
 
 ### Security
@@ -65,11 +75,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Config types and validation are generated from one set of schemas, written with TypeBox (`typebox` is a new dependency); what each config accepts and rejects is unchanged.
+- Config types and validation are generated from one set of schemas, written with TypeBox (`typebox` is a new dependency). Apart from the stricter checks listed under Breaking, configs are accepted and rejected as before.
 - Internal: assertions are parsed by one module for validation and evaluation; run options no longer live in the interactive CLI module; no `any` types are left (ESLint reports no warnings); test unit failures go through one output function that also records them for reports.
-- The published package contains only `dist/`, the README, the CHANGELOG and the licence (26 files instead of 103).
 - yargs 17 → 18. Help output now wraps at word boundaries.
-- Development: tsx replaces ts-node, ESLint 10 with flat config, TypeScript 5.9, CI on Node 22, 24 and 26 with a check that failing suites exit 1.
+- The published package contains only `dist/`, the JSON Schemas, the README, the CHANGELOG and the licence (44 files instead of 103).
+- Development: tsx replaces ts-node, ESLint 10 with flat config, TypeScript 5.9. CI runs on Node 22, 24 and 26 against PostgreSQL 17 and MySQL 8.4 (with TLS), checks exit codes and reports end to end, and installs the packed package without dev dependencies.
 
 ## [0.3.1] - 2023-08-21
 
