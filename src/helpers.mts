@@ -25,10 +25,11 @@ export class FetchUtils {
   private static getByPath(obj: any, path: Path) {
     let current = obj;
     for (const component of path) {
-      current = current[component];
-      if (current === undefined) {
+      // A null or missing value along the path means there is no value, not an error.
+      if (current === null || current === undefined) {
         return undefined;
       }
+      current = current[component];
     }
     return current;
   }
@@ -60,9 +61,16 @@ export class FetchUtils {
 
     if (type === "responseHeader") {
       const parts = path.split(".");
-      const headerValue = axiosResponse.headers[parts[1]];
-      if (headerValue == undefined) {
-        throw new Error(`Response header '${parts[1]}' is not present.`);
+      // Header names are case-insensitive (and Node lowercases them).
+      const headerName = parts[1] ?? "";
+      const headers = (axiosResponse.headers ?? {}) as Record<string, unknown>;
+      const key = Object.keys(headers).find((name) => name.toLowerCase() === headerName.toLowerCase());
+      const headerValue = key === undefined ? undefined : headers[key];
+      if (headerValue === undefined || headerValue === null) {
+        if (assertPathExists) {
+          throw new Error(`Response header '${headerName}' is not present.`);
+        }
+        return undefined as unknown as T;
       }
       return headerValue as unknown as T;
     } else if (type === "responseBody") {

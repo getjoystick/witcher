@@ -1,6 +1,11 @@
 import { Option, Options, SecretConfigLoader } from "../cli-interfaces/interactive/chooseConfig.mjs";
 import { ConfigLoader } from "./config/loaderInterface.mjs";
-import { DatabaseConnectionOptions, SetupConfigRaw, StandardizedDatabaseConnectionOptions } from "../models/models.mjs";
+import {
+  DatabaseConnectionOptions,
+  SetupConfigRaw,
+  StandardizedDatabaseConnectionOptions,
+  TestConfig,
+} from "../models/models.mjs";
 import { InvalidSetupConfigError } from "./config/validators/setupConfig.mjs";
 import TestRunnerService from "./testRunnerService.mjs";
 import { validateConfigsAndExtractTestSet } from "./../services/config/validators/testConfig.mjs";
@@ -150,7 +155,7 @@ export class TestFlowControllerService {
 
     // Run the tests
     for (const testConfig of testSet) {
-      if (await myTestRunner.runTest(testConfig)) {
+      if (await this.runOneTest(myTestRunner, testConfig)) {
         successfulTests.push(testConfig.name);
       } else {
         if (this.options[Option.StopOnFailure]) {
@@ -178,6 +183,20 @@ export class TestFlowControllerService {
     console.log("\n   📋  Test Run Finished  📋");
 
     return failedTests.length == 0;
+  }
+
+  // Runs one test unit. An error inside it (e.g. a variable that a failed earlier test should have set) fails
+  // that test unit instead of aborting the whole run.
+  private async runOneTest(testRunner: TestRunnerService, testConfig: TestConfig): Promise<boolean> {
+    try {
+      return await testRunner.runTest(testConfig);
+    } catch (e) {
+      if (isPromptExit(e)) {
+        throw e;
+      }
+      console.error(`❌❌❌ Error: ${testConfig.name} - ${e instanceof Error ? e.message : e}`);
+      return false;
+    }
   }
 
   // Print a report of the test run.

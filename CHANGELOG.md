@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- An error in one assertion or test unit no longer aborts the whole run. A missing response header fails an `exists` assertion instead of crashing, a `null` along a body path counts as no value, and an exception inside a test unit (for example a variable that a failed earlier test should have set) fails that test unit only.
+- Response headers are looked up case-insensitively: `responseHeader.X-Custom` finds `x-custom`.
 - MySQL 8: `countRowsForAllTables` read `table_name`, which MySQL 8 returns as `TABLE_NAME`, so `tablesHaveNoUnexpectedRowCountChanges` failed with `Table 'dbname.undefined' doesn't exist`.
 - The CLI no longer waits about 10 seconds after a PostgreSQL run before exiting: database connections are closed when the run ends, including after a failure.
 - PostgreSQL row counts (`expectedRowCountChange`, `tablesHaveNoUnexpectedRowCountChanges`) are compared as numbers; `count(*)` was returned as a string.

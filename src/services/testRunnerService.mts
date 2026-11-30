@@ -183,10 +183,16 @@ export default class TestRunnerService {
     if (testConfig.validation?.assertions) {
       // iterate over the assertions array
       for (const assertion of testConfig.validation.assertions) {
-        const actualValue = await FetchUtils.getValueFromResponseAndPath(apiResponse, assertion.path, false);
-        if (checkAssertion(assertion.path, actualValue, assertion.assertion, true)) {
-          console.info(`🛂 ✅ Assertion Success! ${assertion.assertion} for ${assertion.path}.`);
-        } else {
+        // An error in one assertion fails it, and the remaining assertions still run.
+        try {
+          const actualValue = await FetchUtils.getValueFromResponseAndPath(apiResponse, assertion.path, false);
+          if (checkAssertion(assertion.path, actualValue, assertion.assertion, true)) {
+            console.info(`🛂 ✅ Assertion Success! ${assertion.assertion} for ${assertion.path}.`);
+          } else {
+            success = false;
+          }
+        } catch (e) {
+          console.error(`🛂 ❌ Assertion Failed for "${assertion.path}": ${e instanceof Error ? e.message : e}`);
           success = false;
         }
       }
