@@ -492,3 +492,34 @@ describe("per test unit outcomes in the report", () => {
     expect(report.tests.map((t) => `${t.suite}/${t.name}`)).toEqual(["first/same", "second/same"]);
   });
 });
+
+// The hang guard writes getPartialReport() from the exit handler: it must include the test unit in flight and
+// the ones that never started.
+describe("getPartialReport", () => {
+  it("lists finished, in-flight and not-started test units", async () => {
+    const loader = new FakeLoader(
+      { testUnitsConfigs: ["units"], initialTestRunVariables: { root }, testRunnerOptions: { requestTimeoutMs: 400 } },
+      { testUnits: [unit("done"), unit("hangs", {}, "/hang"), unit("later")] } as TestUnitsConfigRaw,
+    );
+    const service = new TestFlowControllerService(
+      loader,
+      undefined,
+      { [Option.Interactive]: false, [Option.StopOnFailure]: true },
+      async () => true,
+    );
+    const running = service.runTests();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const partial = service.getPartialReport("exited early");
+    await running;
+
+    expect(partial.error).toBe("exited early");
+    expect(partial.success).toBe(false);
+    expect(partial.tests.map((t) => [t.name, t.status])).toEqual([
+      ["done", "passed"],
+      ["hangs", "failed"],
+      ["later", "skipped"],
+    ]);
+    expect(partial.tests[1].failures).toEqual(["Did not finish: exited early"]);
+    expect(partial.tests[1].durationMs).toBeGreaterThan(0);
+  });
+});

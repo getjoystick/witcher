@@ -219,3 +219,5 @@ jobs:
           fi
           node -e 'const r = require(process.argv[1]); if (r.success !== false || !r.error) { console.error(r); process.exit(1); }' "$PWD/reports/error.json" \
             || { echo "::error::Expected the setup error in the JSON report"; exit 1; }
+      - name: Check the packed package installs without dev dependencies and runs
+        run: ./scripts/check-packed-package.sh "$RUNNER_TEMP/packed" .

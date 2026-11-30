@@ -45,6 +45,9 @@ export class TestFlowControllerService {
   // still report what it did (getPartialReport).
   private outcomes: TestOutcome[] = [];
   private startedAt = new Date();
+  // The test unit running now and the ones not started yet, for a report of a run that never finishes.
+  private inFlight: { name: string; suite: string; started: number } | undefined;
+  private notStarted: { name: string; suite: string }[] = [];
 
   // The report so far, for a run that is ending before runTests() returns.
   public getPartialReport(error: string): RunReport {
@@ -53,7 +56,21 @@ export class TestFlowControllerService {
       durationMs: Date.now() - this.startedAt.getTime(),
       success: false,
       error,
-      tests: [...this.outcomes],
+      tests: [
+        ...this.outcomes,
+        ...(this.inFlight
+          ? [
+              {
+                name: this.inFlight.name,
+                suite: this.inFlight.suite,
+                status: "failed" as const,
+                durationMs: Math.round((performance.now() - this.inFlight.started) * 1000) / 1000,
+                failures: [`Did not finish: ${error}`],
+              },
+            ]
+          : []),
+        ...this.notStarted.map((test) => ({ ...test, status: "skipped" as const, durationMs: 0, failures: [] })),
+      ],
     };
   }
 
@@ -61,6 +78,8 @@ export class TestFlowControllerService {
     const startedAt = new Date();
     this.startedAt = startedAt;
     this.outcomes = [];
+    this.inFlight = undefined;
+    this.notStarted = [];
     const finish = (outcome: RunOutcome, error: string | null = null): TestExecutionResult => ({
       outcome,
       report: {
@@ -217,6 +236,7 @@ export class TestFlowControllerService {
 
     // Run the tests
     const remainingTests = (index: number) => {
+      this.notStarted = []; // recorded as skipped outcomes below
       const remaining = testSet.slice(index + 1);
       remaining.forEach((test, offset) =>
         this.outcomes.push({
@@ -232,11 +252,17 @@ export class TestFlowControllerService {
 
     for (const [index, testConfig] of testSet.entries()) {
       const started = performance.now();
+      this.inFlight = { name: testConfig.name, suite: suites[index], started };
+      this.notStarted = testSet.slice(index + 1).map((test, offset) => ({
+        name: test.name,
+        suite: suites[index + 1 + offset],
+      }));
       startRecording();
       let passed: boolean;
       try {
         passed = await this.runOneTest(myTestRunner, testConfig);
       } finally {
+        this.inFlight = undefined;
         const failures = stopRecording();
         // Recorded even when a prompt exit ends the run mid-test, so a partial report is accurate.
         this.outcomes.push({

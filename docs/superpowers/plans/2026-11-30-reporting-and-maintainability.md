@@ -185,3 +185,12 @@ The non-interactive runner's exit guard defaults `process.exitCode` to 2 (not 1)
 - [ ] **Step 2:** Wire `--reporter`, `--output`, `--no-color` (yargs `choices` for `--reporter`; `--no-color` via yargs boolean negation of `color`). Report written after every run that got past parsing; failure to write → exit 2.
 - [ ] **Step 3:** CI E2E: the failing suite with `--reporter junit --output reports/witcher.xml` → file exists, contains `failures="1"` and `skipped="1"`; JSON variant checked with `node -e` (`summary.failed === 1`); a missing setup config with `--reporter json` → exit 2 and `error` set. Run `actionlint` (`docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:latest`).
 - [ ] **Step 4:** README: reporters section with a GitHub Actions example (`mikepenz/action-junit-report`), exit code table, `--no-color`/`NO_COLOR`. CHANGELOG: exit code 2 (Breaking), reporters, `--no-color`, schemas (Added), M items (Changed). Commit.
+
+---
+
+## Implementation notes (as shipped)
+
+- Task 2: the secrets root stays permissive (unknown keys accepted, as before); only `$schema` must be a string. `typebox` 1.4.7 is ESM-only, so `jest.common.mjs` loads `.mjs` files.
+- Task 5: any error that escapes the run (other than Ctrl+C) is a setup error (`outcome: "error"`, exit 2), not only `WitcherSetupError`. The database connection is checked in `connect()`, so a configured but unreachable database exits 2 even when no test unit uses database checks.
+- Task 6: a variable-setting failure prints the error message instead of the raw error object.
+- Task 7: `getPartialReport()` also lists the test unit in flight (failed, "Did not finish: …") and the ones not started (skipped). `--version` prints Witcher's version (yargs read the user's `package.json` when installed). CI installs the packed package without dev dependencies (`scripts/check-packed-package.sh`).

@@ -11,6 +11,7 @@ import { ConfigLoader } from "../../services/config/loaderInterface.mjs";
 import { EXIT_PASSED, EXIT_SETUP_ERROR, EXIT_TESTS_FAILED } from "../../errors.mjs";
 import { RunReport } from "../../reporting/report.mjs";
 import { setColorEnabled } from "../../output/colors.mjs";
+import { WITCHER_VERSION } from "../../version.mjs";
 import {
   EXITED_EARLY_MESSAGE,
   ReportOptions,
@@ -207,6 +208,8 @@ export function runNonInteractiveApp() {
     .demandCommand(1)
     // Reject unknown commands and options, so a typo (e.g. in CI) fails instead of silently exiting 0.
     .strict()
+    // Witcher's own version: yargs would otherwise read the nearest package.json, the user's project.
+    .version(WITCHER_VERSION)
     .help()
     .parse();
 }
