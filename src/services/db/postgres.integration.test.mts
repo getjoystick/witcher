@@ -47,6 +47,21 @@ describe("Postgres", () => {
     );
   });
 
+  // With strict-type assertions, bigint columns come back as numbers (when exact), like mysql2's BIGINT; numeric
+  // stays a string, like mysql2's DECIMAL, because a number could lose precision.
+  test("returns bigint as a number when exact, numeric as a string", async () => {
+    await admin.query(`DROP TABLE IF EXISTS typed; CREATE TABLE typed (id integer, big bigint, huge bigint, amount numeric);
+      INSERT INTO typed VALUES (1, 42, 9007199254740993, 12.50);`);
+    try {
+      const rows = await dbService.getRowsByFilter("typed", { id: 1 });
+      expect(rows[0].big).toBe(42);
+      expect(rows[0].huge).toBe("9007199254740993");
+      expect(rows[0].amount).toBe("12.50");
+    } finally {
+      await admin.query("DROP TABLE IF EXISTS typed;");
+    }
+  });
+
   test("getRowsByFilter", async () => {
     expect(await dbService.getRowsByFilter("test_table")).toEqual([]);
     await admin.query(`INSERT INTO test_table (id, name) VALUES (1, 'test'), (2, 'test2'), (3, 'test3')`);

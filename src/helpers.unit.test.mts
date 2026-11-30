@@ -27,10 +27,22 @@ describe("checkAssertion: existing correct behaviour", () => {
       [5, "value < 5", false],
       ["b", "value > 'a'", true],
       ["a", "value > 'b'", false],
-      // Postgres returns bigint/numeric columns as strings; these must keep comparing numerically.
-      ["10", "value > 5", true],
-      ["3", "value > 5", false],
-      ["5.5", "value >= 5", true],
+    ]);
+  });
+
+  // Values are compared with their own type: a numeric string is not a number (decided for 0.4.0). Write the
+  // expected value with the type the response or database actually returns.
+  describe("strict types", () => {
+    run([
+      ["10", "value > 5", false],
+      ["3", "value < 5", false],
+      ["5.5", "value >= 5", false],
+      [10, "value > '5'", false],
+      ["42", "value = 42", false],
+      [42, "value = '42'", false],
+      ["42", "value = '42'", true],
+      [42, "value = 42", true],
+      ["42", "value != 42", true],
     ]);
   });
 

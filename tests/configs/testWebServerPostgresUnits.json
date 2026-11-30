@@ -18,8 +18,9 @@
                 "queryFilter": { "id": 1 },
                 "rowCountAssertion": "value = 1",
                 "columnChecks": {
+                  "id": "value = 1",
                   "name": "value = 'widget'",
-                  "price": "value > 12"
+                  "price": "value = '12.50'"
                 }
               }
             ]

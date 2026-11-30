@@ -5,6 +5,20 @@ import DatabaseServiceInterface from "./databaseServiceInterface.mjs";
 
 type Row = Record<string, unknown>;
 
+// bigint (int8) as a number when it is exact, so assertions compare it with numbers (strict types), as mysql2
+// does for BIGINT. Larger values stay strings, and numeric stays a string (as mysql2's DECIMAL): a number could
+// lose precision. Per pool, so pg's global parsers are untouched.
+const parseBigint = (value: string): number | string => {
+  const number = Number(value);
+  return Number.isSafeInteger(number) ? number : value;
+};
+function getTypeParser(oid: number, format?: "text" | "binary") {
+  if (oid === pg.types.builtins.INT8 && format !== "binary") {
+    return parseBigint;
+  }
+  return pg.types.getTypeParser(oid, format);
+}
+
 export default class Postgres implements DatabaseServiceInterface {
   public pool: pg.Pool | undefined;
 
@@ -18,6 +32,7 @@ export default class Postgres implements DatabaseServiceInterface {
       // TLS, verifying the server certificate against the system's trusted CAs.
       config.ssl = true;
     }
+    config.types = { getTypeParser: getTypeParser as pg.CustomTypesConfig["getTypeParser"] };
     this.pool = new pg.Pool(config);
     // Pools connect lazily: check now, so an unreachable or misconfigured database stops the run before any test
     // unit (exit code 2) instead of failing every database check.

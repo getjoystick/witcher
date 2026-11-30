@@ -124,6 +124,13 @@ function compare(path: string, value: unknown, operator: Operator, expected: Par
     }
     case "=":
       if (value !== expected) {
+        // Different types (e.g. "42" and 42) look alike when printed, so show the types.
+        if (actualType(value) !== actualType(expected)) {
+          return {
+            pass: false,
+            message: `${errorMessagePrefix} Responded with ${JSON.stringify(value)} (${actualType(value)}). Expecting ${JSON.stringify(expected)} (${actualType(expected)}).`,
+          };
+        }
         return {
           pass: false,
           message: `${errorMessagePrefix} Responded with ${value}. Expecting response to equal ${expected}.`,
@@ -161,19 +168,10 @@ function actualType(value: unknown): string {
   return typeof value;
 }
 
-// Ordering operators compare numbers with numbers and strings with strings. A numeric string (node-pg returns
-// bigint and numeric columns as strings) is compared as a number. Returns undefined when not comparable.
+// Ordering operators compare numbers with numbers and strings with strings, never across types: a numeric string
+// is not a number. Returns undefined when not comparable.
 function toOrderable(value: unknown, expected: number | string): number | string | undefined {
-  if (typeof expected === "number") {
-    if (typeof value === "number") {
-      return value;
-    }
-    if (typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value))) {
-      return Number(value);
-    }
-    return undefined;
-  }
-  return typeof value === "string" ? value : undefined;
+  return typeof value === typeof expected ? (value as number | string) : undefined;
 }
 
 const orderingExpectation: Record<">=" | "<=" | ">" | "<", string> = {

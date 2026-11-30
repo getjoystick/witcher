@@ -487,6 +487,7 @@ WITCHER_VAR_CMS_API_KEY="$CMS_API_KEY" npx witcher local ./testSetup.json
 - Supports checking value on any column with a query filter
 - Supports checking all tables not explicitly mentioned have 0 row count changes (`tablesHaveNoUnexpectedRowCountChanges`). On MySQL this covers the connected database only.
 - Supported databases: PostgreSQL and MySQL. Tested with PostgreSQL 17 and MySQL 8.4 LTS.
+- Column values keep the type the database driver returns, and assertions compare strictly by type. Integer columns, including `bigint` when the value is exact, are numbers (`"value = 42"`). `numeric`/`decimal` columns are strings (`"value = '12.50'"`), so that no precision is lost.
 - **MySQL 8 and later need TLS.** Their default login method (`caching_sha2_password`) only sends the password over an encrypted connection, so set `"ssl": true` (server certificate signed by a public CA) or `"sslCertificatePath"` (for example the server's own `ca.pem`). For MySQL, the certificate chain is verified but not the hostname.
 
 ### Without Database Checking
@@ -566,7 +567,7 @@ Simply add a `"validation"` object to the Test Unit. Usage reference below.
       },
       {
         "path": "responseBody.count",
-        "assertion": "value >= 5" // <, >, <=, >= compare numbers with numbers and strings with strings; a numeric string such as "42" is compared as a number. A missing value fails every comparison, including "!=".
+        "assertion": "value >= 5" // Values are compared with their own type: <, >, <=, >= compare numbers with numbers and strings with strings, and "value = 42" does not match the string "42". A missing value fails every comparison, including "!=".
       },
       {
         "path": "responseBody.name",

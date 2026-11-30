@@ -80,3 +80,19 @@ describe("evaluateAssertion", () => {
     expect(evaluate(value, assertion)).toEqual({ pass: false, message: `🛂 ❌ Assertion Failed for "p": ${message}` });
   });
 });
+
+describe("type mismatch messages", () => {
+  it("says both types when = compares different types", () => {
+    expect(evaluateAssertion("p", "42", parseAssertion("p", "value = 42"))).toEqual({
+      pass: false,
+      message: '🛂 ❌ Assertion Failed for "p": Responded with "42" (string). Expecting 42 (number).',
+    });
+  });
+
+  it("says a numeric string cannot be ordered against a number", () => {
+    expect(evaluateAssertion("p", "10", parseAssertion("p", "value > 5"))).toEqual({
+      pass: false,
+      message: '🛂 ❌ Assertion Failed for "p": Responded with "10" (string), which cannot be compared with 5 using >.',
+    });
+  });
+});
