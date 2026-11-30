@@ -151,11 +151,16 @@ npx witcher local ./testWebServerSetup.json --secret ./path/to/secret.json
 npx witcher local ./testWebServerSetup.json --continue-on-failure
 ```
 
-And for Joystick-hosted config:
+And for Joystick-hosted config, with the API key in the `WITCHER_API_KEY` environment variable (for example from a CI secret):
 
 ```bash
-npx witcher joystick --apiKey 'xxxxxxxxxxx' --configId 'test-webserver-setup' --secret ./path/to/secret.json
+WITCHER_API_KEY="$JOYSTICK_API_KEY" npx witcher joystick --configId 'test-webserver-setup' --secret ./path/to/secret.json
+
+# Or use an environment saved in interactive mode (~/.witcher/.joystick.json), by name:
+npx witcher joystick --profile dev1 --configId 'test-webserver-setup'
 ```
+
+Witcher takes the key from `--apiKey`, then `--profile`, then `WITCHER_API_KEY`. Avoid `--apiKey 'xxxxxxxxxxx'` where you can: a key on the command line ends up in shell history and is visible to other users in process lists.
 
 The application will exit with code `0` if all tests passed and `1` if at least one test failed.
 

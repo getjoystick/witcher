@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Joystick runs can take the API key from the `WITCHER_API_KEY` environment variable or from an environment saved in interactive mode (`--profile <name>`), so it no longer has to be on the command line, where it is visible in shell history and process lists. `--apiKey` still works. An empty value counts as missing.
 - `--continue-on-failure` for non-interactive runs: run every test unit even after one fails. Stopping at the first failure stays the default.
 
 ### Fixed

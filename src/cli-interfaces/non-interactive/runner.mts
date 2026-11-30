@@ -5,6 +5,8 @@ import { Option } from "../interactive/chooseConfig.mjs";
 import { TestFlowControllerService } from "../../services/testFlowControllerService.mjs";
 import { loadAndValidateSecret } from "../../services/config/secrets/loader.mjs";
 import JoystickLoader from "../../services/config/joystick/loader.mjs";
+import { resolveJoystickApiKey } from "../../services/config/joystick/apiKey.mjs";
+import { getJoystickProfile } from "../../services/config/joystick/profileStorage.mjs";
 import { ConfigLoader } from "src/services/config/loaderInterface.mjs";
 
 let runInProgress = false;
@@ -81,8 +83,15 @@ export function runNonInteractiveApp() {
           .option("apiKey", {
             alias: "a",
             type: "string",
-            demandOption: true,
-            description: "Joystick API key",
+            demandOption: false,
+            description:
+              "Joystick API key. Prefer --profile or the WITCHER_API_KEY environment variable: a key on the command line is visible in shell history and process lists",
+          })
+          .option("profile", {
+            alias: "p",
+            type: "string",
+            demandOption: false,
+            description: "Name of a Joystick environment saved in interactive mode (~/.witcher/.joystick.json)",
           })
           .option("configId", {
             alias: "c",
@@ -98,7 +107,14 @@ export function runNonInteractiveApp() {
           });
       },
       async (argv) => {
-        await runTests(new JoystickLoader(argv.apiKey, argv.configId), argv.secret, argv.continueOnFailure);
+        let apiKey: string;
+        try {
+          apiKey = resolveJoystickApiKey(argv, process.env, getJoystickProfile);
+        } catch (e) {
+          console.error(`Error: ${e instanceof Error ? e.message : e}`);
+          return; // process.exitCode is still 1
+        }
+        await runTests(new JoystickLoader(apiKey, argv.configId), argv.secret, argv.continueOnFailure);
       },
     )
     .fail(function (msg) {

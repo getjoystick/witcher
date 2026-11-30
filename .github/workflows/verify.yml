@@ -175,3 +175,14 @@ jobs:
             echo "::error::Expected exit code 1 for an unknown command, got $code"
             exit 1
           fi
+      - name: Run E2E (Joystick run without an API key exits 1 and says how to pass one)
+        run: |
+          set +e
+          WITCHER_API_KEY= node . joystick --configId abc > out.log 2>&1
+          code=$?
+          cat out.log
+          if [ "$code" -ne 1 ]; then
+            echo "::error::Expected exit code 1 without an API key, got $code"
+            exit 1
+          fi
+          grep -q "WITCHER_API_KEY" out.log || { echo "::error::Expected the missing-key message"; exit 1; }
