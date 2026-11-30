@@ -1,3 +1,4 @@
+import { fail } from "../output/testOutput.mjs";
 import axios, { AxiosError } from "axios"; // Newer node has fetch built in, node-fetch has known issue with hanging with larger responses. Using axios for now.
 import { AxiosResponse, AxiosRequestConfig } from "axios";
 import {
@@ -141,35 +142,35 @@ export default class TestRunnerService {
       apiResponse = await axios(testConfig.endpointDetails.url, requestConfig);
     } catch (error) {
       if (axios.isAxiosError(error) && (error.code === "ECONNABORTED" || error.code === "ETIMEDOUT")) {
-        console.error(`🔗❌ Error: Request timed out after ${timeoutMs} ms.`);
+        fail(`🔗❌ Error: Request timed out after ${timeoutMs} ms.`);
         return false;
       }
 
       if (this.testRunnerOptions.debugResponseOptions?.showRequestErrors) {
         // Only a summary: the raw error holds the whole request config, including its headers.
-        console.error("🔗❌ Error: Test skipped! An error occurred while attempting the API call.");
+        fail("🔗❌ Error: Test skipped! An error occurred while attempting the API call.");
         if (axios.isAxiosError(error)) {
-          console.error(`🔗❌ ${error.code ?? "ERROR"} - ${error.message}`);
-          console.error(`🔗❌ ${requestConfig.method?.toUpperCase()} ${testConfig.endpointDetails.url}`);
+          fail(`🔗❌ ${error.code ?? "ERROR"} - ${error.message}`);
+          fail(`🔗❌ ${requestConfig.method?.toUpperCase()} ${testConfig.endpointDetails.url}`);
           if (error.response) {
-            console.error(`🔗❌ Response status: ${error.response.status}`);
+            fail(`🔗❌ Response status: ${error.response.status}`);
           }
         } else {
-          console.error(`🔗❌ ${error instanceof Error ? error.message : String(error)}`);
+          fail(`🔗❌ ${error instanceof Error ? error.message : String(error)}`);
         }
         return false;
       }
 
       if (axios.isAxiosError(error)) {
         const axiosError = error as AxiosError;
-        console.error(
+        fail(
           "🔗❌ Error: Test skipped! An error occurred while attempting the API call. Set debugResponseOptions.showRequestError to see details.",
         );
-        console.error(`🔗❌ ${axiosError.code} - ${axiosError.message}`);
+        fail(`🔗❌ ${axiosError.code} - ${axiosError.message}`);
         return false;
       }
 
-      console.error(
+      fail(
         "🔗❌ Error: Test skipped! An error occurred while attempting the API call. Set debugResponseOptions.showRequestError to see details.",
       );
       return false;
@@ -204,13 +205,17 @@ export default class TestRunnerService {
         try {
           await setTestRunVariablesFromResponse(this.testRunVariables, testConfig.variablesToSet, apiResponse);
         } catch (e) {
-          console.info(`❌❌❌ Error: ${testConfig.name} - Variable Setting Failed!`, e);
+          fail(
+            `❌❌❌ Error: ${testConfig.name} - Variable Setting Failed! ${e instanceof Error ? e.message : String(e)}`,
+            "info",
+          );
           success = false;
         }
       }
     } else {
-      console.info(
+      fail(
         `❌❌❌ Error: ${testConfig.name} - Status Code Check Failed! (Expected: ${expectedStatusCode} | Got: ${apiResponse.status})`,
+        "info",
       );
       success = false;
     }
@@ -236,7 +241,7 @@ export default class TestRunnerService {
             success = false;
           }
         } catch (e) {
-          console.error(`🛂 ❌ Assertion Failed for "${assertion.path}": ${e instanceof Error ? e.message : e}`);
+          fail(`🛂 ❌ Assertion Failed for "${assertion.path}": ${e instanceof Error ? e.message : e}`);
           success = false;
         }
       }

@@ -1,3 +1,4 @@
+import { fail } from "../output/testOutput.mjs";
 import { Option, Options, SecretConfigLoader } from "../models/options.mjs";
 import { ConfigLoader } from "./config/loaderInterface.mjs";
 import {
@@ -16,7 +17,8 @@ import { PROJECT_EMOJIS } from "./const/formatting.mjs";
 import fs from "node:fs";
 import { isPromptExit } from "../helpers.mjs";
 import { WitcherSetupError } from "../errors.mjs";
-import { RunReport } from "../reporting/report.mjs";
+import { RunReport, TestOutcome } from "../reporting/report.mjs";
+import { startRecording, stopRecording } from "../output/testOutput.mjs";
 
 const errorMessage = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 import { resolveEnvReferences } from "./envVariables.mjs";
@@ -38,8 +40,26 @@ export class TestFlowControllerService {
     private promptUserToContinue: () => Promise<boolean>,
   ) {}
 
+  // Each test unit's result, in run order, for the report. Kept on the instance so a run that never finishes can
+  // still report what it did (getPartialReport).
+  private outcomes: TestOutcome[] = [];
+  private startedAt = new Date();
+
+  // The report so far, for a run that is ending before runTests() returns.
+  public getPartialReport(error: string): RunReport {
+    return {
+      startedAt: this.startedAt,
+      durationMs: Date.now() - this.startedAt.getTime(),
+      success: false,
+      error,
+      tests: [...this.outcomes],
+    };
+  }
+
   public async runTests(): Promise<TestExecutionResult> {
     const startedAt = new Date();
+    this.startedAt = startedAt;
+    this.outcomes = [];
     const finish = (outcome: RunOutcome, error: string | null = null): TestExecutionResult => ({
       outcome,
       report: {
@@ -47,7 +67,7 @@ export class TestFlowControllerService {
         durationMs: Date.now() - startedAt.getTime(),
         success: outcome === "passed",
         error,
-        tests: [],
+        tests: [...this.outcomes],
       },
     });
 
@@ -148,6 +168,8 @@ export class TestFlowControllerService {
 
     const testUnitConfigs = await this.configLoader.loadTestUnitsConfigs(testUnitConfigsNoExtension);
     const testSet = validateConfigsAndExtractTestSet(testUnitConfigs, initialVariables);
+    // The test units config each test unit came from, for reports (configs are flattened in order).
+    const suites = testUnitConfigs.flatMap((config, i) => config.testUnits.map(() => testUnitConfigsNoExtension[i]));
 
     // Check if setupConfig.databaseConnectionOptions is set, if so, connect to the database.
     let dbService: DatabaseServiceInterface | undefined = undefined;
@@ -167,7 +189,7 @@ export class TestFlowControllerService {
     }
 
     try {
-      return await this.runTestSet(testSet, dbService, setupConfigEnrichedWithSecrets);
+      return await this.runTestSet(testSet, suites, dbService, setupConfigEnrichedWithSecrets);
     } finally {
       // Close DB connections so the process can exit as soon as the run ends (also after a failure).
       await dbService?.disconnect();
@@ -176,6 +198,7 @@ export class TestFlowControllerService {
 
   private async runTestSet(
     testSet: Awaited<ReturnType<typeof validateConfigsAndExtractTestSet>>,
+    suites: string[],
     dbService: DatabaseServiceInterface | undefined,
     setupConfigEnrichedWithSecrets: SetupConfigRaw,
   ): Promise<boolean> {
@@ -191,10 +214,39 @@ export class TestFlowControllerService {
     let skippedTests: string[] = [];
 
     // Run the tests
-    const remainingTests = (index: number) => testSet.slice(index + 1).map((test) => test.name);
+    const remainingTests = (index: number) => {
+      const remaining = testSet.slice(index + 1);
+      remaining.forEach((test, offset) =>
+        this.outcomes.push({
+          name: test.name,
+          suite: suites[index + 1 + offset],
+          status: "skipped",
+          durationMs: 0,
+          failures: [],
+        }),
+      );
+      return remaining.map((test) => test.name);
+    };
 
     for (const [index, testConfig] of testSet.entries()) {
-      if (await this.runOneTest(myTestRunner, testConfig)) {
+      const started = performance.now();
+      startRecording();
+      let passed: boolean;
+      try {
+        passed = await this.runOneTest(myTestRunner, testConfig);
+      } finally {
+        const failures = stopRecording();
+        // Recorded even when a prompt exit ends the run mid-test, so a partial report is accurate.
+        this.outcomes.push({
+          name: testConfig.name,
+          suite: suites[index],
+          status: "failed",
+          durationMs: Math.round((performance.now() - started) * 1000) / 1000,
+          failures,
+        });
+      }
+      this.outcomes[this.outcomes.length - 1].status = passed ? "passed" : "failed";
+      if (passed) {
         successfulTests.push(testConfig.name);
       } else {
         failedTests.push(testConfig.name);
@@ -233,7 +285,7 @@ export class TestFlowControllerService {
       if (isPromptExit(e)) {
         throw e;
       }
-      console.error(`❌❌❌ Error: ${testConfig.name} - ${e instanceof Error ? e.message : e}`);
+      fail(`❌❌❌ Error: ${testConfig.name} - ${e instanceof Error ? e.message : e}`);
       return false;
     }
   }

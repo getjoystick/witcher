@@ -183,6 +183,25 @@ describe("writeReportSync", () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
+  it("removes colour codes from every string", () => {
+    const out = path.join(dir, "colour.json");
+    writeReportSync(
+      {
+        startedAt: new Date("2026-11-30T07:54:41.000Z"),
+        durationMs: 1,
+        success: false,
+        error: "Got \x1b[31mred\x1b[0m",
+        tests: [{ name: "t", suite: "s", status: "failed", durationMs: 1, failures: ["Got \x1b[36;1m503\x1b[0m"] }],
+      },
+      "json",
+      out,
+      "0.4.0",
+    );
+    const text = fs.readFileSync(out, "utf8");
+    expect(text).not.toMatch(/\\u001b|\[36;1m|\[0m|\[31m/);
+    expect(JSON.parse(text).tests[0].failures).toEqual(["Got 503"]);
+  });
+
   it("redacts secrets in every string", () => {
     const secret = "s3cret-value-123";
     registerSecret(secret);

@@ -423,3 +423,72 @@ describe("run outcome (exit code 2)", () => {
     await expect(service.runTests()).rejects.toBe(exit);
   });
 });
+
+// Reports: each test unit's suite, status, duration and failure lines.
+describe("per test unit outcomes in the report", () => {
+  const failing = unit("fails", {
+    validation: { assertions: [{ path: "responseBody.name", assertion: "value = 'x'" }] },
+  });
+
+  it("records the failure lines of a failed assertion, without emoji prefixes", async () => {
+    const { report } = await run([unit("passes"), failing]);
+    expect(report.tests.map((t) => [t.name, t.suite, t.status])).toEqual([
+      ["passes", "units", "passed"],
+      ["fails", "units", "failed"],
+    ]);
+    expect(report.tests[0].failures).toEqual([]);
+    expect(report.tests[1].failures).toEqual([
+      'Assertion Failed for "responseBody.name": Responded with n. Expecting response to equal x.',
+    ]);
+    expect(report.tests.every((t) => t.durationMs > 0)).toBe(true);
+  });
+
+  it("records status code failures and request errors", async () => {
+    const wrongStatus = unit("wrong status", { validation: { statusCode: 201 } });
+    const refused = unit("refused");
+    refused.endpointDetails.url = "http://127.0.0.1:1/json";
+    const { report } = await run([wrongStatus, refused]);
+    expect(report.tests[0].failures).toEqual([
+      "Error: wrong status - Status Code Check Failed! (Expected: 201 | Got: 200)",
+    ]);
+    expect(report.tests[1].failures.join("\n")).toContain("ECONNREFUSED");
+  });
+
+  it("records an error thrown inside a test unit", async () => {
+    const { report } = await run([unit("uses unset", {}, "/json?x=${ captured }")], {
+      setup: { initialTestRunVariables: { root, captured: undefined as unknown as string } },
+    });
+    expect(report.tests[0].status).toBe("failed");
+    expect(report.tests[0].failures.join("\n")).toContain('Variable "captured" not found.');
+  });
+
+  it("lists tests not run after a stop on failure as skipped, with their suite", async () => {
+    const { report } = await run([failing, unit("never runs")], { stopOnFailure: true });
+    expect(report.tests[1]).toEqual({
+      name: "never runs",
+      suite: "units",
+      status: "skipped",
+      durationMs: 0,
+      failures: [],
+    });
+  });
+
+  it("keeps same-named test units from different configs apart, by suite", async () => {
+    const loader: ConfigLoader = {
+      loadAndValidateRootConfig: async () => ({
+        testUnitsConfigs: ["first.json", "second"],
+        initialTestRunVariables: { root },
+      }),
+      loadTestUnitsConfigs: async () =>
+        [{ testUnits: [unit("same")] }, { testUnits: [unit("same")] }] as TestUnitsConfigRaw[],
+    };
+    const service = new TestFlowControllerService(
+      loader,
+      undefined,
+      { [Option.Interactive]: false, [Option.StopOnFailure]: true },
+      async () => true,
+    );
+    const { report } = await service.runTests();
+    expect(report.tests.map((t) => `${t.suite}/${t.name}`)).toEqual(["first/same", "second/same"]);
+  });
+});

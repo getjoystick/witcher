@@ -5,16 +5,20 @@ import { toJsonReport } from "./json.mjs";
 import { toJUnitXml } from "./junit.mjs";
 import type { ReporterFormat, RunReport } from "./report.mjs";
 
-// Every string in the report goes through redact(), so secrets never reach report files. Returns a copy.
+// eslint-disable-next-line no-control-regex
+const ANSI_CODES = /\x1b\[[0-9;]*m/g;
+// Secrets are redacted and colour codes removed from every string, so report files hold neither. Returns a copy.
+const clean = (text: string): string => redact(text.replace(ANSI_CODES, ""));
+
 function redactReport(report: RunReport): RunReport {
   return {
     ...report,
-    error: report.error === null ? null : redact(report.error),
+    error: report.error === null ? null : clean(report.error),
     tests: report.tests.map((test) => ({
       ...test,
-      name: redact(test.name),
-      suite: redact(test.suite),
-      failures: test.failures.map(redact),
+      name: clean(test.name),
+      suite: clean(test.suite),
+      failures: test.failures.map(clean),
     })),
   };
 }

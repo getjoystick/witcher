@@ -1,3 +1,4 @@
+import { fail } from "./output/testOutput.mjs";
 // import the response type from axios since the global Response type won't work.
 import DatabaseServiceInterface from "./services/db/databaseServiceInterface.mjs";
 import { TableToCheck, PathToVariableMap, DebugResponseOptions } from "./models/models.mjs";
@@ -224,7 +225,7 @@ export const checkTables = async (
     if (tableToCheck.expectedRowCountChange !== undefined) {
       const tableCountBefore = tableCountsBefore.find((t) => t.tableName === tableToCheck.tableName);
       if (tableCountBefore === undefined) {
-        console.error(`🗄️  ❌ Table '${tableToCheck.tableName}': no row count was recorded before the request.`);
+        fail(`🗄️  ❌ Table '${tableToCheck.tableName}': no row count was recorded before the request.`);
         allTablesPassed = false;
       } else if (!(await checkTableRowCountDelta(tableToCheck, tableCountBefore.count, dbService))) {
         allTablesPassed = false;
@@ -287,11 +288,11 @@ export const checkTableRows = async (
       if (checkAssertion(`DB.${tableToCheck.tableName}.rowCount`, rows.length, rowCheck.rowCountAssertion, false)) {
         console.info(`🗄️  ✅ ${message}`);
       } else {
-        console.error(`🗄️  ❌ ${message}`);
+        fail(`🗄️  ❌ ${message}`);
         allRowsPassed = false;
       }
     } else if (rows.length === 0) {
-      console.error(
+      fail(
         `🗄️  ❌ Table '${tableToCheck.tableName}': row with filter '${JSON.stringify(rowCheck.queryFilter)}' not found`,
       );
       return false;
@@ -306,7 +307,7 @@ export const checkTableRows = async (
           )}': has column ${columnName} expecting '${assertion}'. Actual value: '${row[columnName]}'`;
 
           if (!checkAssertion(`DB.${tableToCheck.tableName}.${columnName}`, row[columnName], assertion, false)) {
-            console.error(`🗄️  ❌ ${message}`);
+            fail(`🗄️  ❌ ${message}`);
             allRowsPassed = false;
           } else {
             console.info(`🗄️  ✅ ${message}`);
@@ -333,7 +334,7 @@ export const checkTableRowCountDelta = async (
   if (printLog)
     console.info(`🗄️  Table '${tableToCheck.tableName}': Before: ${tableCountBefore} After: ${currentCount}`);
   if (actualDelta !== tableToCheck.expectedRowCountChange) {
-    console.error(
+    fail(
       `🗄️  ❌ Table '${tableToCheck.tableName}': row count did not change by ${tableToCheck.expectedRowCountChange} as expected. Actual change: ${actualDelta}`,
     );
     return false;
@@ -361,7 +362,7 @@ export const checkAssertion = (
 ): boolean => {
   const result = evaluateAssertion(path, value, parseAssertion(path, assertion));
   if (!result.pass && printErrorMessage) {
-    console.error(result.message);
+    fail(result.message);
   }
   return result.pass;
 };
