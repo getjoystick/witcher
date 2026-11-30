@@ -260,6 +260,7 @@ This is entry point / starting point of a test run. This should be a .json file 
 
 If you want to share the original Setup Config with other developers, but don't want to share your secrets, you can put them in a separate file.
 This file should be in the `./secrets` folder with the `.json` extension.
+It may contain only the keys shown below (and `$schema`); any other key, such as a misspelt `databaseConnectionOption`, is rejected, naming the key.
 
 ```jsonc
 {

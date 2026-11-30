@@ -1,5 +1,9 @@
 import http from "node:http";
 import util from "node:util";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { loadAndValidateSecret } from "./config/secrets/loader.mjs";
 import { AddressInfo } from "node:net";
 import { jest } from "@jest/globals";
 import { TestFlowControllerService } from "./testFlowControllerService.mjs";
@@ -521,5 +525,32 @@ describe("getPartialReport", () => {
     ]);
     expect(partial.tests[1].failures).toEqual(["Did not finish: exited early"]);
     expect(partial.tests[1].durationMs).toBeGreaterThan(0);
+  });
+});
+
+describe("invalid secrets file", () => {
+  it("prints and reports which key is wrong", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "witcher-secrets-"));
+    const file = path.join(dir, "s.json");
+    fs.writeFileSync(file, JSON.stringify({ databaseConnectionOption: {} }));
+    try {
+      const loader = new FakeLoader({ testUnitsConfigs: ["units"], initialTestRunVariables: { root } }, {
+        testUnits: [unit("a")],
+      } as TestUnitsConfigRaw);
+      const service = new TestFlowControllerService(
+        loader,
+        () => loadAndValidateSecret(file),
+        { [Option.Interactive]: false, [Option.StopOnFailure]: true },
+        async () => true,
+      );
+      const { outcome, report } = await service.runTests();
+      expect(outcome).toBe("error");
+      expect(report.error).toBe(
+        'Secrets config validation failed: must NOT have additional properties: "databaseConnectionOption"',
+      );
+      expect(output.join("\n")).toContain('must NOT have additional properties: "databaseConnectionOption"');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

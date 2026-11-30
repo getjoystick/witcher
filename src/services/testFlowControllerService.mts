@@ -21,7 +21,13 @@ import { WitcherSetupError } from "../errors.mjs";
 import { RunReport, TestOutcome } from "../reporting/report.mjs";
 import { startRecording, stopRecording } from "../output/testOutput.mjs";
 
-const errorMessage = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+// The message of an error; for a config validation error, followed by what is wrong (e.g. the unknown key).
+const errorMessage = (e: unknown): string => {
+  if (e instanceof InvalidSetupConfigError && e.errors?.length) {
+    return `${e.message.replace(/\.$/, "")}: ${e.errors.map((error) => error.trim()).join("; ")}`;
+  }
+  return e instanceof Error ? e.message : String(e);
+};
 import { resolveEnvReferences } from "./envVariables.mjs";
 import { registerSecret } from "../redaction.mjs";
 

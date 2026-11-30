@@ -76,12 +76,16 @@ export const SetupConfigSchema = Type.Object(
 );
 
 // Unlike the setup and test units configs, the secrets config has never rejected unknown root keys.
-export const SecretsConfigSchema = Type.Object({
-  $schema: SchemaKey,
-  databaseConnectionOptions: Type.Optional(DatabaseConnectionOptionsSchema),
-  // Merged key by key into the setup config's initialTestRunVariables (the secrets file wins).
-  initialTestRunVariables: Type.Optional(AnyObject()),
-});
+export const SecretsConfigSchema = Type.Object(
+  {
+    $schema: SchemaKey,
+    databaseConnectionOptions: Type.Optional(DatabaseConnectionOptionsSchema),
+    // Merged key by key into the setup config's initialTestRunVariables (the secrets file wins).
+    initialTestRunVariables: Type.Optional(AnyObject()),
+  },
+  // Unknown keys are rejected: a typo such as "databaseConnectionOption" used to disable database checks silently.
+  { additionalProperties: false },
+);
 
 export const EndpointDetailsSchema = Type.Object(
   {

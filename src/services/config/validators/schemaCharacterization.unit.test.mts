@@ -129,8 +129,9 @@ const secretsCases: Case[] = [
   ["initialTestRunVariables", { initialTestRunVariables: { a: "b", c: 1 } }, true],
   ["initialTestRunVariables array", { initialTestRunVariables: ["a"] }, false],
   ["initialTestRunVariables string", { initialTestRunVariables: "a" }, false],
-  // Unlike setup and test units configs, the secrets config has never rejected unknown root keys.
-  ["unknown root key", { extra: 1 }, true],
+  // Rejected like the other configs: a typo such as "databaseConnectionOption" silently disabled database checks.
+  ["unknown root key", { extra: 1 }, "unknown:extra"],
+  ["typo of databaseConnectionOptions", { databaseConnectionOption: {} }, "unknown:databaseConnectionOption"],
   ["string root", "x", false],
   ["array root", [], false],
   ["null root", null, false],
