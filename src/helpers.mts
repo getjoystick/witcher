@@ -30,14 +30,14 @@ export class FetchUtils {
    * @param path The path to navigate.
    * @returns The value at the given path, or `undefined` if the path is invalid.
    */
-  private static getByPath(obj: any, path: Path) {
+  private static getByPath(obj: unknown, path: Path): unknown {
     let current = obj;
     for (const component of path) {
       // A null or missing value along the path means there is no value, not an error.
       if (current === null || current === undefined) {
         return undefined;
       }
-      current = current[component];
+      current = (current as Record<string | number, unknown>)[component];
     }
     return current;
   }
@@ -112,7 +112,7 @@ export class FetchUtils {
       // Remove the "responseBody" path component
       pathComponents.shift();
 
-      let value: undefined | any;
+      let value: unknown;
 
       try {
         value = FetchUtils.getByPath(responseBody, pathComponents);
@@ -123,7 +123,7 @@ export class FetchUtils {
       if (assertPathExists && value === undefined) {
         throw new Error(`Value at path '${path}' is undefined`);
       }
-      return value;
+      return value as T;
     } else {
       throw new Error(`Invalid path type '${type}'`);
     }
@@ -178,7 +178,7 @@ export const responseLoggingAndDiagnostics = (
 
 // a function that sets the testRunVariables using an AxiosResponse and a PathToVariableMap
 export const setTestRunVariablesFromResponse = (
-  testRunVariables: { [key: string]: any },
+  testRunVariables: { [key: string]: unknown },
   pathToVariableMap: PathToVariableMap[],
   response: AxiosResponse,
 ) => {

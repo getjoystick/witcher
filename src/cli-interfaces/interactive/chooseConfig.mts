@@ -12,21 +12,11 @@ import { LocalLoader } from "../../services/config/local/loader.mjs";
 import { ConfigLoader } from "../../services/config/loaderInterface.mjs";
 import JoystickLoader from "../../services/config/joystick/loader.mjs";
 import { getListOfSecrets } from "../../services/config/secrets/loader.mjs";
-import { SecretsConfigRaw } from "../../models/models.mjs";
+import { Option, Options, SecretConfigLoader } from "../../models/options.mjs";
 
 enum DataSource {
   Joystick = "joystick",
   Local = "local",
-}
-
-export enum Option {
-  Interactive = "interactive",
-  StopOnFailure = "stopOnFailure",
-}
-
-export interface Options {
-  [Option.Interactive]: boolean;
-  [Option.StopOnFailure]: boolean;
 }
 
 export type TestRunConfig = {
@@ -34,10 +24,6 @@ export type TestRunConfig = {
   options: Options;
   secretLoader: SecretConfigLoader;
 };
-
-// We return Secret Config Loader instead of config itself, so that we can reload it outside
-// of this function, when we need to refresh the secrets (i.e. during the test re-run).
-export type SecretConfigLoader = (() => Promise<SecretsConfigRaw>) | undefined;
 
 export async function promptTestRunConfig(): Promise<TestRunConfig> {
   const options = await promptOptions();

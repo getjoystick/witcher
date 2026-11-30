@@ -10,6 +10,7 @@ import {
 import DatabaseServiceInterface from "./db/databaseServiceInterface.mjs";
 import { EnvValueType, isEnvReference, readEnvVariable } from "./envVariables.mjs";
 import { registerSecret } from "../redaction.mjs";
+import { colorize } from "../output/colors.mjs";
 import {
   responseLoggingAndDiagnostics,
   setTestRunVariablesFromResponse,
@@ -196,10 +197,7 @@ export default class TestRunnerService {
     const expectedStatusCode = testConfig?.validation?.statusCode || 200;
     if (checkStatusCode(apiResponse.status, expectedStatusCode)) {
       console.info(
-        `✅ Status Code Check Success! (Got ` +
-          "\x1b[36;1m" +
-          `${apiResponse.status}` +
-          "\x1b[0m" +
+        `✅ Status Code Check Success! (Got ${colorize(String(apiResponse.status), "highlight")}` +
           ` as expected${testConfig.validation?.statusCode ? "" : " default"}.)`,
       );
       if (testConfig.variablesToSet) {

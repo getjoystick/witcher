@@ -1,13 +1,13 @@
 import { LocalLoader } from "../../services/config/local/loader.mjs";
 import yargs from "yargs";
 import { hideBin } from "yargs/helpers";
-import { Option } from "../interactive/chooseConfig.mjs";
+import { Option } from "../../models/options.mjs";
 import { TestFlowControllerService } from "../../services/testFlowControllerService.mjs";
 import { loadAndValidateSecret } from "../../services/config/secrets/loader.mjs";
 import JoystickLoader from "../../services/config/joystick/loader.mjs";
 import { resolveJoystickApiKey } from "../../services/config/joystick/apiKey.mjs";
 import { getJoystickProfile } from "../../services/config/joystick/profileStorage.mjs";
-import { ConfigLoader } from "src/services/config/loaderInterface.mjs";
+import { ConfigLoader } from "../../services/config/loaderInterface.mjs";
 
 let runInProgress = false;
 
