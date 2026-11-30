@@ -332,6 +332,28 @@ This is one Test Unit. It goes inside the "testUnits" array of the Test Units co
 }
 ```
 
+## Editor Autocompletion
+
+Witcher ships a JSON Schema for each kind of config file. Add a `"$schema"` key at the top of a config to get autocompletion, descriptions and validation as you type in VS Code, JetBrains IDEs and other editors that support JSON Schema. Witcher ignores this key when it runs.
+
+If `witcher` is installed in your project (`npm i -D witcher`), point at the files in `node_modules`:
+
+```jsonc
+{
+  "$schema": "./node_modules/witcher/schemas/test-units.schema.json",
+  "testUnits": []
+}
+```
+
+```jsonc
+{
+  "$schema": "./node_modules/witcher/schemas/setup.schema.json",
+  "testUnitsConfigs": ["testUnits.json"]
+}
+```
+
+The path is relative to the config file, so a secrets config in `./secrets` uses `"../node_modules/witcher/schemas/secrets.schema.json"`. If you run Witcher with `npx witcher` and have no `node_modules` copy, use the published files instead, such as `https://unpkg.com/witcher/schemas/test-units.schema.json` (add `@<version>` after `witcher` to pin a version).
+
 ## Variables
 
 ### Setting Variables
