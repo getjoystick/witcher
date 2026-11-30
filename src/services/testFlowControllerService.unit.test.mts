@@ -518,7 +518,7 @@ describe("per test unit outcomes in the report", () => {
 describe("getPartialReport", () => {
   it("lists finished, in-flight and not-started test units", async () => {
     const loader = new FakeLoader(
-      { testUnitsConfigs: ["units"], initialTestRunVariables: { root }, testRunnerOptions: { requestTimeoutMs: 400 } },
+      { testUnitsConfigs: ["units"], initialTestRunVariables: { root }, testRunnerOptions: { requestTimeoutMs: 1000 } },
       { testUnits: [unit("done"), unit("hangs", {}, "/hang"), unit("later")] } as TestUnitsConfigRaw,
     );
     const service = new TestFlowControllerService(
@@ -527,8 +527,12 @@ describe("getPartialReport", () => {
       { [Option.Interactive]: false, [Option.StopOnFailure]: true },
       async () => true,
     );
+    const hangingBefore = openRequests.size;
     const running = service.runTests();
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    // Wait until the server holds the /hang request (not a fixed delay, which is flaky on a busy machine).
+    for (let waited = 0; openRequests.size === hangingBefore && waited < 5000; waited += 10) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
     const partial = service.getPartialReport("exited early");
     await running;
 
