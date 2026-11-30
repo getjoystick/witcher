@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Test reports for CI: `--reporter junit|json --output <file>`. Each test unit is listed with its suite (the test units config), status, duration and failure messages; a run that cannot start records the reason. Secrets are redacted in reports.
+- `--no-color`. Colour is also off when `NO_COLOR` is set or output is not a terminal (previously the status code was always highlighted with ANSI codes).
 - `${ env.WITCHER_VAR_NAME }` reads an environment variable, in test units and in `initialTestRunVariables`, so API keys for the services under test no longer have to be in the config. Only variables whose names start with `WITCHER_VAR_` can be read, so a config (which may be hosted on Joystick and edited by others) cannot read other secrets such as `GITHUB_TOKEN`. A missing or empty variable fails the run before any request is sent.
 - The secrets file can hold `initialTestRunVariables`. They are merged into the setup config's key by key; previously, if present, they replaced the setup config's `initialTestRunVariables` entirely.
 - Joystick runs can take the API key from the `WITCHER_API_KEY` environment variable or from an environment saved in interactive mode (`--profile <name>`), so it no longer has to be on the command line, where it is visible in shell history and process lists. `--apiKey` still works. An empty value counts as missing.
@@ -60,6 +62,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Internal: assertions are parsed by one module for validation and evaluation; run options no longer live in the interactive CLI module; no `any` types are left (ESLint reports no warnings); test unit failures go through one output function that also records them for reports.
 - The published package contains only `dist/`, the README, the CHANGELOG and the licence (26 files instead of 103).
 - yargs 17 → 18. Help output now wraps at word boundaries.
 - Development: tsx replaces ts-node, ESLint 10 with flat config, TypeScript 5.9, CI on Node 22, 24 and 26 with a check that failing suites exit 1.

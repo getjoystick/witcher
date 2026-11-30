@@ -196,3 +196,26 @@ jobs:
             echo "::error::Expected exit code 2 for a missing setup config, got $code"
             exit 1
           fi
+      - name: Run E2E (JUnit and JSON reports)
+        run: |
+          set +e
+          node . local tests/configs/testWebServerFailingSetup.json --reporter junit --output reports/witcher.xml
+          code=$?
+          if [ "$code" -ne 1 ]; then
+            echo "::error::Expected exit code 1 for a failing suite with a JUnit report, got $code"
+            exit 1
+          fi
+          cat reports/witcher.xml
+          grep -q 'failures="1"' reports/witcher.xml || { echo "::error::Expected failures=\"1\" in the JUnit report"; exit 1; }
+          grep -q 'skipped="1"' reports/witcher.xml || { echo "::error::Expected skipped=\"1\" in the JUnit report"; exit 1; }
+          node . local tests/configs/testWebServerFailingSetup.json --continue-on-failure --reporter json --output reports/witcher.json
+          node -e 'const r = require(process.argv[1]); if (r.summary.failed !== 1 || r.summary.passed !== 1 || r.error !== null) { console.error(r); process.exit(1); }' "$PWD/reports/witcher.json" \
+            || { echo "::error::Unexpected JSON report summary"; exit 1; }
+          node . local tests/configs/does-not-exist.json --reporter json --output reports/error.json
+          code=$?
+          if [ "$code" -ne 2 ]; then
+            echo "::error::Expected exit code 2 for a missing setup config with a report, got $code"
+            exit 1
+          fi
+          node -e 'const r = require(process.argv[1]); if (r.success !== false || !r.error) { console.error(r); process.exit(1); }' "$PWD/reports/error.json" \
+            || { echo "::error::Expected the setup error in the JSON report"; exit 1; }

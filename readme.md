@@ -162,7 +162,35 @@ npx witcher joystick --profile dev1 --configId 'test-webserver-setup'
 
 Witcher takes the key from `--apiKey` or `--profile` (passing both is an error), otherwise from `WITCHER_API_KEY`. Avoid `--apiKey 'xxxxxxxxxxx'` where you can: a key on the command line ends up in shell history and is visible to other users in process lists.
 
-The application will exit with code `0` if all tests passed and `1` if at least one test failed.
+### Exit codes
+
+| Code | Meaning                                                                                                                                                                                                                                                                                                                               |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`  | Every test unit that ran passed.                                                                                                                                                                                                                                                                                                      |
+| `1`  | At least one test unit failed.                                                                                                                                                                                                                                                                                                        |
+| `2`  | Witcher could not run the tests: a usage error (unknown command or option, missing argument), no Joystick API key, a config that cannot be loaded or is invalid (including an unset `WITCHER_VAR_*` variable), an unsupported or unreachable database, a report file that cannot be written, or a run that exited before it finished. |
+
+### Test reports for CI
+
+Add `--reporter junit` or `--reporter json` with `--output <file>` to also write a report. Each test unit is listed with its test units config (as the suite), status (`passed`, `failed` or `skipped`), duration and failure messages. The report is also written when Witcher cannot run the tests, with the reason. Secrets are redacted in reports as in the console output.
+
+```bash
+npx witcher local ./testSetup.json --reporter junit --output reports/witcher.xml
+```
+
+JUnit reports show up in most CI test views. For example, in GitHub Actions:
+
+```yaml
+- run: npx witcher local ./testSetup.json --reporter junit --output reports/witcher.xml
+- uses: mikepenz/action-junit-report@v5
+  if: always()
+  with:
+    report_paths: reports/witcher.xml
+```
+
+### Colour
+
+Output is coloured only when it goes to a terminal. `--no-color`, or the `NO_COLOR` environment variable, turns colour off.
 
 # Notes and Details
 

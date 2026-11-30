@@ -9,19 +9,78 @@ import { resolveJoystickApiKey } from "../../services/config/joystick/apiKey.mjs
 import { getJoystickProfile } from "../../services/config/joystick/profileStorage.mjs";
 import { ConfigLoader } from "../../services/config/loaderInterface.mjs";
 import { EXIT_PASSED, EXIT_SETUP_ERROR, EXIT_TESTS_FAILED } from "../../errors.mjs";
+import { RunReport } from "../../reporting/report.mjs";
+import { setColorEnabled } from "../../output/colors.mjs";
+import {
+  EXITED_EARLY_MESSAGE,
+  ReportOptions,
+  reportOnExit,
+  resolveReportOptions,
+  writeReport,
+} from "./reportOptions.mjs";
 
 let runInProgress = false;
+// For the exit handler: the run in progress and where its report goes.
+let activeRun: TestFlowControllerService | undefined;
+let reportOptions: ReportOptions | undefined;
 
-async function runTests(configLoader: ConfigLoader, secretPath: string | undefined, continueOnFailure: boolean) {
+type RunArgs = {
+  secret?: string;
+  continueOnFailure: boolean;
+  reporter?: string;
+  output?: string;
+  color: boolean;
+};
+
+const errorMessage = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+// Writes the report if one was asked for. Failing to write it is a setup error (exit code 2).
+function writeRequestedReport(report: RunReport) {
+  if (reportOptions === undefined) {
+    return;
+  }
+  try {
+    writeReport(report, reportOptions);
+  } catch (e) {
+    console.error(`Error: ${errorMessage(e)}`);
+    process.exitCode = EXIT_SETUP_ERROR;
+  }
+}
+
+async function runTests(makeConfigLoader: () => ConfigLoader, args: RunArgs) {
+  // --no-color; otherwise colour follows NO_COLOR and whether stdout is a terminal.
+  if (!args.color) {
+    setColorEnabled(false);
+  }
+  try {
+    reportOptions = resolveReportOptions(args);
+  } catch (e) {
+    console.error(`Error: ${errorMessage(e)}`);
+    return; // process.exitCode is still 2: Witcher could not run the tests
+  }
+
+  const startedAt = new Date();
+  let configLoader: ConfigLoader;
+  try {
+    configLoader = makeConfigLoader();
+  } catch (e) {
+    // E.g. no Joystick API key. The report records why nothing ran.
+    console.error(`Error: ${errorMessage(e)}`);
+    writeRequestedReport({ startedAt, durationMs: 0, success: false, error: errorMessage(e), tests: [] });
+    return; // process.exitCode is still 2
+  }
+
   const options = {
     [Option.Interactive]: false,
-    [Option.StopOnFailure]: !continueOnFailure,
+    [Option.StopOnFailure]: !args.continueOnFailure,
   };
+  const secretPath = args.secret;
   const secretsLoader = secretPath !== void 0 ? () => loadAndValidateSecret(secretPath) : undefined;
 
   const testFlowControllerService = new TestFlowControllerService(configLoader, secretsLoader, options, () => {
     throw new Error("Attempt to prompt user in non-interactive mode");
   });
+  activeRun = testFlowControllerService;
 
   runInProgress = true;
   let result;
@@ -32,6 +91,7 @@ async function runTests(configLoader: ConfigLoader, secretPath: string | undefin
   }
 
   process.exitCode = EXIT_CODES[result.outcome];
+  writeRequestedReport(result.report);
 }
 
 const EXIT_CODES: Record<RunOutcome, number> = {
@@ -47,7 +107,12 @@ export function runNonInteractiveApp() {
   process.exitCode = EXIT_SETUP_ERROR;
   process.on("exit", () => {
     if (runInProgress) {
-      console.error("\n🛑 Witcher exited before the test run finished: a request never completed or failed.");
+      console.error(`\n🛑 ${EXITED_EARLY_MESSAGE}`);
+      // Synchronous, so it works in an exit handler. Exit code stays 2.
+      const run = activeRun;
+      if (run) {
+        reportOnExit(() => run.getPartialReport(EXITED_EARLY_MESSAGE), reportOptions);
+      }
     }
   });
 
@@ -56,6 +121,21 @@ export function runNonInteractiveApp() {
       type: "boolean",
       default: false,
       description: "Run every test unit even after one fails (by default the run stops at the first failure)",
+    })
+    .option("reporter", {
+      type: "string",
+      choices: ["junit", "json"],
+      description: "Also write a report file in this format (requires --output)",
+    })
+    .option("output", {
+      type: "string",
+      description: "Path of the report file (requires --reporter); parent directories are created",
+    })
+    .option("color", {
+      type: "boolean",
+      default: true,
+      description:
+        "Colour the output. --no-color turns it off; it is also off when NO_COLOR is set or output is not a terminal",
     })
     .command(
       "local <rootConfigPath>",
@@ -75,7 +155,7 @@ export function runNonInteractiveApp() {
           });
       },
       async (argv) => {
-        await runTests(new LocalLoader(argv.rootConfigPath), argv.secret, argv.continueOnFailure);
+        await runTests(() => new LocalLoader(argv.rootConfigPath), argv);
       },
     )
     .command(
@@ -110,14 +190,10 @@ export function runNonInteractiveApp() {
           });
       },
       async (argv) => {
-        let apiKey: string;
-        try {
-          apiKey = resolveJoystickApiKey(argv, process.env, getJoystickProfile);
-        } catch (e) {
-          console.error(`Error: ${e instanceof Error ? e.message : e}`);
-          return; // process.exitCode is still 2: Witcher could not run the tests
-        }
-        await runTests(new JoystickLoader(apiKey, argv.configId), argv.secret, argv.continueOnFailure);
+        await runTests(
+          () => new JoystickLoader(resolveJoystickApiKey(argv, process.env, getJoystickProfile), argv.configId),
+          argv,
+        );
       },
     )
     .fail(function (msg) {
