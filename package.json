@@ -17,10 +17,19 @@
     "black box"
   ],
   "bin": "dist/index.mjs",
+  "files": [
+    "dist",
+    "!dist/**/*.test.*",
+    "!dist/**/*.map",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "test": "npm run test:unit && npm run test:integration",
-    "test:integration": "jest --config ./jest.integration.ts",
-    "test:unit": "jest --config ./jest.unit.ts",
+    "test:integration": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./jest.integration.mjs",
+    "test:unit": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./jest.unit.mjs",
     "build": "tsc -p tsconfig.json --outDir ./dist",
     "serve": "tsx ./src/index.mts",
     "serve:dev": "./start-dev.sh",
@@ -33,11 +42,9 @@
   "homepage": "https://github.com/getjoystick/witcher",
   "license": "MIT",
   "devDependencies": {
-    "@tsconfig/node18": "^18.2.0",
-    "@types/args": "^5.0.0",
-    "@types/cli-progress": "^3.11.0",
+    "@tsconfig/node22": "^22.0.7",
     "@types/jest": "^29.4.0",
-    "@types/node": "^18.16.19",
+    "@types/node": "^22.20.7",
     "@types/pg": "^8.10.2",
     "@typescript-eslint/eslint-plugin": "^5.61.0",
     "@typescript-eslint/parser": "^5.61.0",
@@ -46,10 +53,9 @@
     "jest": "^29.6.2",
     "nodemon": "^3.0.1",
     "prettier": "^3.0.0",
-    "ts-jest": "^29.1.1",
-    "ts-node": "^10.9.1",
+    "ts-jest": "^29.4.15",
     "tsx": "^4.23.15",
-    "typescript": "^5.1.6"
+    "typescript": "~5.9"
   },
   "dependencies": {
     "@getjoystick/joystick-js": "^0.1.3",

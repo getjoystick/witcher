@@ -1,4 +1,4 @@
-import jestCommon from "./jest.common";
+import jestCommon from "./jest.common.mjs";
 
 export default {
   ...jestCommon,

@@ -1,5 +1,4 @@
-import type { JestConfigWithTsJest } from "ts-jest";
-
+/** @type {import("ts-jest").JestConfigWithTsJest} */
 export default {
   testEnvironment: "node",
   preset: "ts-jest/presets/default-esm", // or other ESM presets
@@ -16,4 +15,4 @@ export default {
   moduleNameMapper: {
     "^(\\.{1,2}/.*)\\.m?js$": "$1",
   },
-} as JestConfigWithTsJest;
+};
