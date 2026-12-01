@@ -69,6 +69,7 @@ Some changes can turn a green suite red. That is on purpose: each new failure sh
 
 ### Fixed
 
+- A slow or dropped connection to Joystick no longer makes the run wait forever without a message. Each Joystick request now has a 30-second timeout. Witcher retries network errors, timeouts and server errors two times, and tells you about each retry. Witcher gets each test units config with a separate request, at the same time, so one slow config does not delay or repeat the others. Witcher also tells you when it loads configs from Joystick.
 - A non-interactive run that does not complete now exits 2 with "Witcher exited before the test run finished", and writes the `--reporter` report. An example is an HTTPS request through a proxy that drops the connection. Before, the run could exit 0 and run no tests.
 - `witcher --version` showed the version of the project that Witcher was installed in (from the nearest `package.json`). It now shows the version of Witcher.
 - When an invalid config stops a run, Witcher now tells you why, in the console and in the `--reporter` report. Examples are the unknown key, or the variable that a test unit used before it was set.
