@@ -9,10 +9,9 @@
       "type": "node",
       "request": "launch",
       "args": ["src/index.mts"],
-      "runtimeArgs": ["--loader", "ts-node/esm"],
+      "runtimeArgs": ["--import", "tsx"],
       "console": "integratedTerminal",
       "cwd": "${workspaceRoot}",
-      "protocol": "inspector",
       "internalConsoleOptions": "openOnSessionStart"
     }
   ]

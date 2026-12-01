@@ -3,53 +3,230 @@ name: Verify build
 on:
   push:
 
+permissions:
+  contents: read
+
 jobs:
-  verification:
-    name: "Verify build (lint + build + tests)"
+  lint:
+    name: "Lint"
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
-      - uses: actions/setup-node@v3
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 18
-      - name: Run CI
-        run: npm ci
+          node-version: 24
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
       - name: Run Lint
         run: npm run lint
+
+  verification:
+    name: "Build + tests (Node ${{ matrix.node }})"
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24, 26]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: dbname
+          POSTGRES_USER: user
+          POSTGRES_PASSWORD: password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U user -d dbname"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
       - name: Run Build
         run: npm run build
-
-      - name: Shutdown pre-installed Ubuntu MySQL
-        run: sudo service mysql stop
-      - name: Run MySQL server for running test
-        uses: mirromutth/mysql-action@v1.1
-        with:
-          mysql version: "5.7"
-          mysql database: "dbname"
-          mysql user: "user"
-          mysql password: "password"
-      - name: Wait for MySQL
+      - name: Create a throwaway test CA and server certificate
         run: |
-          while ! mysqladmin ping --host=127.0.0.1 --password=password --user=user --silent; do
+          dir="$RUNNER_TEMP/db-tls"
+          mkdir -p "$dir" && cd "$dir"
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.crt -days 1 -subj "/CN=witcher-test-ca"
+          openssl req -newkey rsa:2048 -nodes -keyout server.key -out server.csr -subj "/CN=localhost"
+          printf "subjectAltName=DNS:localhost,IP:127.0.0.1\n" > san.ext
+          openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out server.crt -days 1 -extfile san.ext
+          echo "DB_TLS_DIR=$dir" >> "$GITHUB_ENV"
+      - name: Start PostgreSQL 17 with TLS
+        run: |
+          docker run -d --name pg-tls -p 5433:5432 \
+            -e POSTGRES_USER=user -e POSTGRES_PASSWORD=password -e POSTGRES_DB=dbname \
+            -v "$DB_TLS_DIR:/certs:ro" --entrypoint bash postgres:17 -c \
+            'cp /certs/server.key /tmp/server.key && chown postgres /tmp/server.key && chmod 600 /tmp/server.key && exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/certs/server.crt -c ssl_key_file=/tmp/server.key'
+          for _ in $(seq 1 60); do
+            docker exec pg-tls pg_isready -U user -d dbname -h 127.0.0.1 >/dev/null 2>&1 && break
             sleep 1
           done
+          sleep 2
+          test "$(docker exec pg-tls psql -U user -d dbname -tAc 'show ssl')" = "on"
+          echo "WITCHER_IT_PG_TLS_PORT=5433" >> "$GITHUB_ENV"
+          echo "WITCHER_IT_PG_TLS_CA=$DB_TLS_DIR/ca.crt" >> "$GITHUB_ENV"
+      - name: Start MySQL 8.4 LTS with TLS
+        # MySQL 8+ uses caching_sha2_password, which needs TLS to send the password, so the tests connect over TLS.
+        run: |
+          docker run -d --name mysql-tls -p 3306:3306 \
+            -e MYSQL_DATABASE=dbname -e MYSQL_USER=user -e MYSQL_PASSWORD=password -e MYSQL_ROOT_PASSWORD=password \
+            -v "$DB_TLS_DIR:/certs:ro" --entrypoint bash mysql:8.4 -c \
+            'cp /certs/server.key /tmp/server.key && chown mysql /tmp/server.key && chmod 600 /tmp/server.key && exec docker-entrypoint.sh mysqld --ssl-ca=/certs/ca.crt --ssl-cert=/certs/server.crt --ssl-key=/tmp/server.key'
+          for _ in $(seq 1 90); do
+            docker exec mysql-tls mysql -uroot -ppassword -h127.0.0.1 -N -e "select 1" >/dev/null 2>&1 && break
+            sleep 2
+          done
+          docker exec mysql-tls mysql -uroot -ppassword -h127.0.0.1 -N -e "select 1"
+          echo "WITCHER_IT_MYSQL_TLS_CA=$DB_TLS_DIR/ca.crt" >> "$GITHUB_ENV"
       - name: Run Test
         run: npm run test
+
   e2e-verification:
-    name: "Verify CLI tool E2E"
+    name: "CLI E2E (Node ${{ matrix.node }})"
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24, 26]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: dbname
+          POSTGRES_USER: user
+          POSTGRES_PASSWORD: password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U user -d dbname"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
     steps:
-      - uses: actions/checkout@v3
-      - uses: actions/setup-node@v3
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 18
-      - name: Run CI
-        run: npm ci
-      - name: Run Lint
-        run: npm run lint
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            tests/web-server/package-lock.json
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
       - name: Run Build
         run: npm run build
       - name: Run test web-server
         run: npm run start:test-ws-bg
-      - name: Run E2E
+      - name: Run E2E (passing suite exits 0)
         run: node . local ./tests/configs/testWebServerSetup.json
+      - name: Seed PostgreSQL for the DB-check E2E
+        env:
+          PGPASSWORD: password
+        run: >-
+          psql -h localhost -U user -d dbname -v ON_ERROR_STOP=1 -c
+          "CREATE TABLE witcher_e2e_widgets (id bigint PRIMARY KEY, name text, price numeric);
+          INSERT INTO witcher_e2e_widgets VALUES (1, 'widget', 12.50);"
+      - name: Run E2E with PostgreSQL DB checks (must pass and exit promptly)
+        run: |
+          start=$(date +%s)
+          timeout 60 node . local ./tests/configs/testWebServerPostgresSetup.json
+          elapsed=$(( $(date +%s) - start ))
+          echo "Run took ${elapsed}s"
+          if [ "$elapsed" -gt 5 ]; then
+            echo "::error::Run took ${elapsed}s; the DB pool is probably not being closed"
+            exit 1
+          fi
+      - name: Run E2E (--stop-on-failure exits 1 and reports the skipped test)
+        run: |
+          set +e
+          node . local ./tests/configs/testWebServerFailingSetup.json --stop-on-failure | tee out.log
+          code=${PIPESTATUS[0]}
+          if [ "$code" -ne 1 ]; then
+            echo "::error::Expected exit code 1 for a failing suite, got $code"
+            exit 1
+          fi
+          grep -qE "Skipped\.+1" out.log || { echo "::error::Expected the report to list 1 skipped test"; exit 1; }
+      - name: Run E2E (by default, all test units run after a failure, and the run exits 1)
+        run: |
+          set +e
+          node . local ./tests/configs/testWebServerFailingSetup.json | tee out.log
+          code=${PIPESTATUS[0]}
+          if [ "$code" -ne 1 ]; then
+            echo "::error::Expected exit code 1 for a failing suite, got $code"
+            exit 1
+          fi
+          grep -qE "Successful\.+1" out.log || { echo "::error::Expected the test after the failure to run"; exit 1; }
+      - name: Run E2E (an unknown option exits 2)
+        run: |
+          set +e
+          node . local ./tests/configs/testWebServerFailingSetup.json --continue-on-failure
+          code=$?
+          if [ "$code" -ne 2 ]; then
+            echo "::error::Expected exit code 2 for an unknown option, got $code"
+            exit 1
+          fi
+      - name: Run E2E (unknown command exits 2)
+        run: |
+          set +e
+          node . bogus
+          code=$?
+          if [ "$code" -ne 2 ]; then
+            echo "::error::Expected exit code 2 for an unknown command, got $code"
+            exit 1
+          fi
+      - name: Run E2E (Joystick run without an API key exits 2 and says how to pass one)
+        run: |
+          set +e
+          WITCHER_API_KEY='' node . joystick --configId abc > out.log 2>&1
+          code=$?
+          cat out.log
+          if [ "$code" -ne 2 ]; then
+            echo "::error::Expected exit code 2 without an API key, got $code"
+            exit 1
+          fi
+          grep -q "WITCHER_API_KEY" out.log || { echo "::error::Expected the missing-key message"; exit 1; }
+      - name: Run E2E (missing setup config exits 2)
+        run: |
+          set +e
+          node . local tests/configs/does-not-exist.json > out.log 2>&1
+          code=$?
+          cat out.log
+          if [ "$code" -ne 2 ]; then
+            echo "::error::Expected exit code 2 for a missing setup config, got $code"
+            exit 1
+          fi
+      - name: Run E2E (JUnit and JSON reports)
+        run: |
+          set +e
+          node . local tests/configs/testWebServerFailingSetup.json --stop-on-failure --reporter junit --output reports/witcher.xml
+          code=$?
+          if [ "$code" -ne 1 ]; then
+            echo "::error::Expected exit code 1 for a failing suite with a JUnit report, got $code"
+            exit 1
+          fi
+          cat reports/witcher.xml
+          grep -q 'failures="1"' reports/witcher.xml || { echo "::error::Expected failures=\"1\" in the JUnit report"; exit 1; }
+          grep -q 'skipped="1"' reports/witcher.xml || { echo "::error::Expected skipped=\"1\" in the JUnit report"; exit 1; }
+          node . local tests/configs/testWebServerFailingSetup.json --reporter json --output reports/witcher.json
+          node -e 'const r = require(process.argv[1]); if (r.summary.failed !== 1 || r.summary.passed !== 1 || r.error !== null) { console.error(r); process.exit(1); }' "$PWD/reports/witcher.json" \
+            || { echo "::error::Unexpected JSON report summary"; exit 1; }
+          node . local tests/configs/does-not-exist.json --reporter json --output reports/error.json
+          code=$?
+          if [ "$code" -ne 2 ]; then
+            echo "::error::Expected exit code 2 for a missing setup config with a report, got $code"
+            exit 1
+          fi
+          node -e 'const r = require(process.argv[1]); if (r.success !== false || !r.error) { console.error(r); process.exit(1); }' "$PWD/reports/error.json" \
+            || { echo "::error::Expected the setup error in the JSON report"; exit 1; }
+      - name: Check the packed package installs without dev dependencies and runs
+        run: ./scripts/check-packed-package.sh "$RUNNER_TEMP/packed" .

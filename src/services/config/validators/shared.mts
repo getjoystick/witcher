@@ -1,24 +1,10 @@
-import { AnySchema } from "ajv";
+import { AnySchema, ErrorObject } from "ajv";
+import { DatabaseConnectionOptionsSchema } from "./schemas.mjs";
 
-export const databaseConnectionOptionsValidator: AnySchema = {
-  type: "object",
-  properties: {
-    dbms: { type: "string", enum: ["postgresql", "mysql"] },
-    host: { type: "string" },
-    port: { type: "number" },
-    user: { type: "string" },
-    password: { type: "string" },
-    database: { type: "string" },
-    sslCertificate: { type: "string" },
-    sslCertificatePath: { type: "string" },
-  },
-  required: ["dbms", "host", "user", "password", "database"],
-  allOf: [
-    {
-      not: {
-        anyOf: [{ required: ["sslCertificate", "sslCertificatePath"] }],
-      },
-    },
-  ],
-  additionalProperties: false,
-};
+export const databaseConnectionOptionsValidator: AnySchema = DatabaseConnectionOptionsSchema;
+
+// "<path> <message>", naming the key for unknown-key errors (so a typo such as "statuscode" is easy to find).
+export function formatValidationError(error: ErrorObject): string {
+  const unknownKey = (error.params as { additionalProperty?: string }).additionalProperty;
+  return `${error.instancePath} ${error.message}${unknownKey !== undefined ? `: "${unknownKey}"` : ""}`;
+}

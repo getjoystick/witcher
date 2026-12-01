@@ -1,51 +1,29 @@
+import { Static } from "typebox";
+import {
+  AssertionSchema,
+  DatabaseConnectionOptionsSchema,
+  DebugResponseOptionsSchema,
+  EndpointDetailsSchema,
+  PathToVariableMapSchema,
+  RowCheckSchema,
+  SecretsConfigSchema,
+  SetupConfigSchema,
+  TableToCheckSchema,
+  TestConfigSchema,
+  TestRunnerOptionsSchema,
+  TestUnitsConfigSchema,
+} from "../services/config/validators/schemas.mjs";
+
+// The config types are derived from the schemas in schemas.mts (M3), so the two cannot drift apart.
+
 // TEST UNIT
-export type TestUnitsConfigRaw = {
-  testUnits: TestConfig[];
-};
-
-export type TestConfig = {
-  name: string;
-  description?: string;
-  validation?: {
-    statusCode?: number | string[]; // Optional. If not present, then expecting 200
-    tablesToCheck?: TableToCheck[]; // Optional.
-    assertions?: Assertion[]; // Optional.
-    tablesHaveNoUnexpectedRowCountChanges?: boolean; // Optional.
-  };
-  endpointDetails: EndpointDetails;
-  variablesToSet?: PathToVariableMap[];
-  waitForMs?: number;
-};
-
-export type EndpointDetails = {
-  method: string;
-  url: string;
-  headers: { [key: string]: string };
-  body?: unknown;
-};
-
-export type Assertion = {
-  path: string;
-  assertion: string;
-};
-
-export type TableToCheck = {
-  tableName: string;
-  schemaName?: string;
-  rowChecks?: RowCheck[];
-  expectedRowCountChange?: number;
-};
-
-export type RowCheck = {
-  queryFilter?: { [key: string]: unknown };
-  columnChecks: { [key: string]: string };
-  rowCountAssertion?: string;
-};
-
-export type PathToVariableMap = {
-  variableName: string;
-  path: string;
-};
+export type TestUnitsConfigRaw = Static<typeof TestUnitsConfigSchema>;
+export type TestConfig = Static<typeof TestConfigSchema>;
+export type EndpointDetails = Static<typeof EndpointDetailsSchema>;
+export type Assertion = Static<typeof AssertionSchema>;
+export type TableToCheck = Static<typeof TableToCheckSchema>;
+export type RowCheck = Static<typeof RowCheckSchema>;
+export type PathToVariableMap = Static<typeof PathToVariableMapSchema>;
 
 // COMMON
 
@@ -53,37 +31,25 @@ export type TestRunVariables = { [key: string]: string };
 
 // SETUP
 
-export type SetupConfigRaw = {
-  testUnitsConfigs: string[];
-  databaseConnectionOptions?: DatabaseConnectionOptions;
-  initialTestRunVariables?: TestRunVariables;
-  testRunnerOptions?: TestRunnerOptions;
-};
+export type SetupConfigRaw = Static<typeof SetupConfigSchema>;
 
-type DatabaseConnectionSslCertificatePath = { sslCertificatePath?: string };
-type DatabaseConnectionSslCertificate = { sslCertificate?: string };
-type DatabaseConnectionOptionsNoCert = {
+export type DatabaseConnectionOptions = Static<typeof DatabaseConnectionOptionsSchema>;
+
+// The connection options after a certificate path has been read into sslCertificate.
+export type StandardizedDatabaseConnectionOptions = {
   dbms: "postgresql" | "mysql";
   host: string;
+  port?: number;
+  ssl?: boolean;
   user: string;
   password: string;
   database: string;
-};
-export type DatabaseConnectionOptions = DatabaseConnectionOptionsNoCert &
-  (DatabaseConnectionSslCertificatePath | DatabaseConnectionSslCertificate);
-
-export type StandardizedDatabaseConnectionOptions = DatabaseConnectionOptionsNoCert & DatabaseConnectionSslCertificate;
-
-export type TestRunnerOptions = {
-  debugResponseOptions: DebugResponseOptions;
+  sslCertificate?: string;
 };
 
-export type DebugResponseOptions = {
-  showRequestErrors?: boolean;
-  showBody: boolean;
-  showHeaders: boolean;
-  showStatusCode: boolean;
-};
+export type TestRunnerOptions = Static<typeof TestRunnerOptionsSchema>;
+
+export type DebugResponseOptions = Static<typeof DebugResponseOptionsSchema>;
 
 export type ParsedValue = string | number | boolean | null | undefined;
 
@@ -98,6 +64,4 @@ export type ParsedValue = string | number | boolean | null | undefined;
 // }
 
 // SECRETS
-export type SecretsConfigRaw = {
-  databaseConnectionOptions?: DatabaseConnectionOptions;
-};
+export type SecretsConfigRaw = Static<typeof SecretsConfigSchema>;

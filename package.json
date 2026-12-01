@@ -1,6 +1,6 @@
 {
   "name": "witcher",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Lightweight and fast API testing framework with database checking.",
   "main": "./dist/index.mjs",
   "type": "module",
@@ -17,48 +17,60 @@
     "black box"
   ],
   "bin": "dist/index.mjs",
+  "files": [
+    "dist",
+    "!dist/**/*.test.*",
+    "!dist/**/*.map",
+    "schemas",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "test": "npm run test:unit && npm run test:integration",
-    "test:integration": "jest --config ./jest.integration.ts",
-    "test:unit": "jest --config ./jest.unit.ts",
+    "test:integration": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./jest.integration.mjs",
+    "test:unit": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./jest.unit.mjs",
     "build": "tsc -p tsconfig.json --outDir ./dist",
-    "serve": "ts-node ./src/index.mts",
+    "serve": "tsx ./src/index.mts",
     "serve:dev": "./start-dev.sh",
-    "start:test-ws-bg": "(cd ./tests/web-server && npm ci && npm run start &) && npx --yes wait-port http://127.0.0.1:5070/healthcheck  -t 20000",
+    "start:test-ws-bg": "(cd ./tests/web-server && npm ci --ignore-scripts && npm run start &) && npx --yes wait-port http://127.0.0.1:5070/healthcheck  -t 20000",
     "lint": "eslint . && prettier . --check",
-    "lint-fix": "prettier . --write && eslint . --fix"
+    "lint-fix": "prettier . --write && eslint . --fix",
+    "schemas": "tsx scripts/generate-schemas.mts"
   },
   "author": "getjoystick",
   "repository": "github:getjoystick/witcher",
   "homepage": "https://github.com/getjoystick/witcher",
   "license": "MIT",
   "devDependencies": {
-    "@tsconfig/node18": "^18.2.0",
-    "@types/args": "^5.0.0",
-    "@types/cli-progress": "^3.11.0",
+    "@eslint/js": "^10.0.1",
+    "@tsconfig/node22": "^22.0.7",
     "@types/jest": "^29.4.0",
-    "@types/node": "^18.16.19",
+    "@types/node": "^22.20.7",
     "@types/pg": "^8.10.2",
-    "@typescript-eslint/eslint-plugin": "^5.61.0",
-    "@typescript-eslint/parser": "^5.61.0",
-    "eslint": "^8.44.0",
-    "eslint-config-prettier": "^8.8.0",
+    "@types/yargs": "^17.0.35",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.1.9",
+    "globals": "^17.14.0",
     "jest": "^29.6.2",
     "nodemon": "^3.0.1",
     "prettier": "^3.0.0",
-    "ts-jest": "^29.1.1",
-    "ts-node": "^10.9.1",
-    "typescript": "^5.1.6"
+    "ts-jest": "^29.4.15",
+    "tsx": "^4.23.15",
+    "typescript": "~5.9",
+    "typescript-eslint": "^8.74.0"
   },
   "dependencies": {
     "@getjoystick/joystick-js": "^0.1.3",
-    "@inquirer/prompts": "^2.3.0",
+    "@inquirer/prompts": "^8.8.1",
     "ajv": "^8.12.0",
     "axios": "^1.3.4",
+    "mysql2": "^3.26.0",
     "pg": "^8.9.0",
-    "promise-mysql": "^5.2.0",
     "strip-json-comments": "^5.0.0",
-    "yargs": "^17.7.2"
+    "typebox": "^1.4.7",
+    "yargs": "^18.2.0"
   },
   "overrides": {
     "semver": "^6.3.1"

@@ -1,7 +1,21 @@
-version: "3.3"
+# Databases for the integration tests (npm run test:integration).
+#
+# MySQL 8+ authenticates with caching_sha2_password, which needs TLS to send the password, so the MySQL tests
+# connect over TLS. Give them the server's auto-generated CA:
+#   docker compose cp mysql:/var/lib/mysql/ca.pem ./mysql-ca.pem
+#   WITCHER_IT_MYSQL_TLS_CA=./mysql-ca.pem npm run test:integration
 services:
-  db:
-    image: mysql:5.7
+  postgres:
+    image: postgres:17
+    restart: always
+    environment:
+      POSTGRES_DB: "dbname"
+      POSTGRES_USER: "user"
+      POSTGRES_PASSWORD: "password"
+    ports:
+      - "5432:5432"
+  mysql:
+    image: mysql:8.4
     restart: always
     environment:
       MYSQL_DATABASE: "dbname"
@@ -10,5 +24,3 @@ services:
       MYSQL_ROOT_PASSWORD: "password"
     ports:
       - "3306:3306"
-    expose:
-      - "3306"

@@ -1,4 +1,5 @@
-import { SetupConfigRaw, TestUnitsConfigRaw } from "src/models/models.mjs";
+import { formatValidationError } from "../validators/shared.mjs";
+import { SetupConfigRaw, TestUnitsConfigRaw } from "../../../models/models.mjs";
 import { ConfigLoader } from "../loaderInterface.mjs";
 import fs from "fs/promises";
 import stripJsonComments from "strip-json-comments";
@@ -25,7 +26,7 @@ export class LocalLoader implements ConfigLoader {
       throw new InvalidSetupConfigError(
         `Setup config validation failed.`,
         setupConfigValidator.errors?.map((error) => {
-          return `${error.instancePath} ${error.message}`;
+          return formatValidationError(error);
         }) || [],
       );
     }
@@ -33,10 +34,9 @@ export class LocalLoader implements ConfigLoader {
   }
 
   public async loadTestUnitsConfigs(testUnitConfigsFileName: string[]): Promise<TestUnitsConfigRaw[]> {
-    const cleanPathToTestUnitsConfigs = testUnitConfigsFileName.map((config) => config.replace(".json", ""));
-
+    // Names arrive without the ".json" extension (the flow controller strips it).
     const testsFolder = this.getTestsFolder();
-    const promises = cleanPathToTestUnitsConfigs.map(async (testFileName) => {
+    const promises = testUnitConfigsFileName.map(async (testFileName) => {
       const absolutePath = path.join(testsFolder, `${testFileName}.json`);
       return JSON.parse(stripJsonComments(await fs.readFile(absolutePath, "utf-8")));
     });

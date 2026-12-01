@@ -1,3 +1,4 @@
+import { formatValidationError } from "../validators/shared.mjs";
 import { readdir } from "fs/promises";
 import { getLocalConfigDir } from "../local/list.mjs";
 import path, { dirname } from "path";
@@ -6,7 +7,7 @@ import stripJsonComments from "strip-json-comments";
 import fs from "fs/promises";
 
 import { InvalidSetupConfigError } from "../validators/setupConfig.mjs";
-import { SecretsConfigRaw } from "src/models/models.mjs";
+import { SecretsConfigRaw } from "../../../models/models.mjs";
 
 export function getSecretsConfigDir() {
   return path.join(getLocalConfigDir(), "secrets");
@@ -52,7 +53,7 @@ export async function loadAndValidateSecret(secretFilePath: string) {
     throw new InvalidSetupConfigError(
       `Secrets config validation failed.`,
       secretsConfigValidator.errors?.map((error) => {
-        return `${error.instancePath} ${error.message}`;
+        return formatValidationError(error);
       }) || [],
     );
   }

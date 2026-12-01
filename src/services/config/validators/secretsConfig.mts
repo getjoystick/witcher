@@ -1,9 +1,4 @@
 import Ajv from "ajv";
-import { databaseConnectionOptionsValidator } from "./shared.mjs";
+import { SecretsConfigSchema } from "./schemas.mjs";
 
-export const secretsConfigValidator = new Ajv().compile({
-  type: "object",
-  properties: {
-    databaseConnectionOptions: databaseConnectionOptionsValidator,
-  },
-});
+export const secretsConfigValidator = new Ajv().compile(SecretsConfigSchema);

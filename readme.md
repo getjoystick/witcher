@@ -2,60 +2,60 @@
 
 ![witcher-icon-250](https://github.com/getjoystick/witcher/assets/1041852/38a968f9-7e26-4cb7-8da0-e2027bb3018f)
 
-Witcher is a lightweight and easy to maintain API tester that is configuration driven. Run with just two simple JSON configs; no need to learn a complicated system.
+Witcher is a small API tester that you control with configuration. It is easy to maintain. You write two JSON configs, and Witcher does the rest. There is no complex system to learn.
 
-- Make API calls, then validate any part of the response header or body.
-- Set variables using any part of the response body or header, then use the variables in subsequent tests/calls.
-- Check for side-effects in a database (PostgreSQL or mySQL supported) after each API call.
-- Contributions welcome!
+- Send API calls, then validate any part of the response header or body.
+- Set variables from any part of the response body or header. Then use them in the test units that follow.
+- After each API call, check a database for side effects (PostgreSQL or MySQL).
+- Contributions are welcome!
 
 <table>
   <tr>
     <td>✅</td>
     <td>Run Locally, Interactive Mode</td>
-    <td>All configs stored locally. API calls are made from your local machine to the specified endpoints and database connections.</td>
+    <td>All configs stay on your machine. Witcher sends the API calls and database queries from your machine to the endpoints and databases that you specify.</td>
   </tr>
   <tr>
     <td>✅</td>
     <td>Use Configs Hosted on Joystick</td>
-    <td>Configs are retrieved from the <a href="https://www.getjoystick.com">Joystick</a> remote config service, where your entire team then can keep them up-to-date, and always run with the latest configs.</td>
+    <td>Witcher gets the configs from the <a href="https://www.getjoystick.com">Joystick</a> remote config service. Your whole team can keep them up to date, and every run uses the latest configs.</td>
   </tr>
   <tr>
     <td>✅</td>
     <td>Run in Non-Interactive Mode</td>
-    <td>Perfect for running on a remote machine. Run using one command line. Use configs from the working directory, or grab them from Joystick by passing in API key and config ContentId.</td>
+    <td>A good fit for a remote machine: one command does the full run. Use configs from the working directory, or get them from Joystick with an API key and a config Content ID.</td>
   </tr>
   <tr>
     <td>✅</td>
-    <td>Run as Github Action</td>
-    <td>The <a href="https://github.com/marketplace/actions/run-api-test-with-witcher">Witcher Github Action</a> is great for integrating with any Github Action CI/CD pipeline for pre/post deployment API validation. Can also use configs that you push on during the deployment process, or retrieve them from Joystick.</td>
+    <td>Run as GitHub Action</td>
+    <td>The <a href="https://github.com/marketplace/actions/run-api-test-with-witcher">Witcher GitHub Action</a> fits into any GitHub Actions CI/CD pipeline, for API validation before or after a deployment. It can use configs that you push during the deployment, or get them from Joystick.</td>
   </tr>
 </table>
 
 # Prerequisites
 
-- Node.js 18.0 or higher
+- Node.js 22.13 or higher
 - `npm`
 
 # Installation
 
-Witcher can be run using the `npx` command. This will download the latest version of Witcher and run it. Make sure you have npx installed globally (`npm i -g npx`).
+Use the `npx` command to run Witcher. `npx` downloads the latest version of Witcher and runs it. `npx` comes with npm, so you do not have to install it.
 
 ```bash
 npx witcher
 ```
 
-Otherwise, you can install `witcher` globally with `npm i -g witcher` which will allow you to run `witcher` without `npx`
+You can also install Witcher globally with `npm i -g witcher`. Then you can run `witcher` without `npx`.
 
 > **Note**
-> If you use global installation – make sure your "PATH" environment variable contains the
-> folder where `npm` puts the binaries
+> If you install Witcher globally, make sure that your `PATH` environment variable contains the
+> folder where `npm` puts the binaries.
 
 # TLDR; Jump Right In!
 
 1. Download the two files in the `witcher-demo` folder of this repo.
 
-2. Run `npx witcher` in the same directory as the two files. Press enter again to proceed with default options.
+2. Run `npx witcher` in the same directory as the two files. Press Enter again to keep the default options.
 
    ![Step 1](https://github.com/getjoystick/witcher/assets/1041852/5bca0f23-4108-49b0-9a52-711804b64426)
 
@@ -63,105 +63,187 @@ Otherwise, you can install `witcher` globally with `npm i -g witcher` which will
 
    ![Step 2](https://github.com/getjoystick/witcher/assets/1041852/318339e3-e061-4e36-a87a-7d1db5ecc73b)
 
-4. For the set setup config, select `demo-setup.json`.
+4. For the setup config, select `demo-setup.json`.
 
    ![Step 3](https://github.com/getjoystick/witcher/assets/1041852/38c9974a-7f0a-482b-a99d-9e2f0f0bf2a6)
 
-5. Continue without secrets, since we don't need to check a DB.
+5. Continue without secrets. The demo does not check a database.
 
    ![Step 4](https://github.com/getjoystick/witcher/assets/1041852/6fa4e380-6a0e-483a-9083-9aea577fd1c4)
 
-6. The test will run and you will get a report!
+6. That's it! Witcher runs the test units and gives you a report.
 
    ![Step 5](https://github.com/getjoystick/witcher/assets/1041852/c46a58fc-5366-4760-b550-5947753eed6a)
 
-# Setup the Configuration Files
+# Set Up the Config Files
 
-## Running Using Local Configs
+## Use Local Configs
 
-`./test-json/testSetup.json` and `./test-json/testUnits.json` are the templates to start from. They have comments inside to help guide you. Update them to fit your API.
+Start from the templates `./tests/configs/testSetup.json` and `./tests/configs/testUnits.json`. Their comments help you. Change them to fit your API.
 
-## Running with Joystick Hosted Configs
+## Use Configs Hosted on Joystick
 
-[Joystick](https://www.getjoystick.com/) is a robust and modern remote configuration service. Using Witcher with Joystick-hosted configs means your entire team can collaborate and update the test configs. Everyone can see exactly what is being run, and update them instantly.
+[Joystick](https://www.getjoystick.com/) is a remote configuration service. If Witcher uses configs hosted on Joystick, your whole team can work on the test configs together. Everyone can see the configs that Witcher runs, and can update them immediately.
 
-### Setup / First Time
+### First-Time Setup
 
-- [Create an account](https://app.getjoystick.com/) on Joystick.
-- In Joystick, find or create an appropriate environment for your test configs.
-- [Add](https://docs.getjoystick.com/content-management-configs/) the test configs to Joystick:
-  - Click on "Create config" on the page of environment
-  - Paste the contents of `./test-json/testUnits.json` into editor
-  - Change the config to fit your API
-  - Specify the name of the config in the "Content ID" field (e.g. "testsuite-dev-billing")
-  - Click on "Save"
-- Add the root setup config:
-  - Click on "Create config"
-  - Paste the contents of `./test-json/testSetup.json` into editor
-  - Change the root config to fit your API
-  - In the `testUnitsConfigs` specify the `Content ID` of the test suite created in the previous step
-  - Specify the name of the setup config in the "Content ID" field (e.g. "testsetup-dev")
-  - Click on "Save"
+1. [Create an account](https://app.getjoystick.com/) on Joystick.
+2. In Joystick, find or create an environment for your test configs.
+3. [Add](https://docs.getjoystick.com/content-management-configs/) the test units config to Joystick:
+   1. On the environment page, click **Create config**.
+   2. Paste the contents of `./tests/configs/testUnits.json` into the editor.
+   3. Change the config to fit your API.
+   4. In the **Content ID** field, type a name for the config (for example, `testsuite-dev-billing`).
+   5. Click **Save**.
+4. Add the setup config:
+   1. Click **Create config**.
+   2. Paste the contents of `./tests/configs/testSetup.json` into the editor.
+   3. Change the setup config to fit your API.
+   4. In `testUnitsConfigs`, write the Content ID of the test units config from step 3.
+   5. In the **Content ID** field, type a name for the setup config (for example, `testsetup-dev`).
+   6. Click **Save**.
 
-# Running in interactive mode
+# Run in Interactive Mode
 
-## Running Using Local Configs
+## Use Local Configs
 
-- Run `npx witcher`
-- Options to Toggle:
-  - `Interactive` – run tests one by one
-  - `Stop on Failure` - stop the test suite on the first failure.
-- Choose `File on your computer` as data source
-- Select one of the files placed in the current working directory
-- Optionally select database connection secrets from `./secrets` folder
+1. Run `npx witcher`.
+2. Set the options:
+   - `Interactive`: pause after each test unit.
+   - `Ask what to do when a test unit fails` (on by default): see [When a Test Unit Fails](#when-a-test-unit-fails). If you turn it off, all test units run.
+3. For the data source, choose `File on your computer`.
+4. Select a file in the current working directory.
+5. Optional: select a secrets file for the database connection from the `./secrets` folder.
 
-## Running with Joystick Hosted Configs
+## When a Test Unit Fails
 
-- `npx witcher`
-- Choose options:
-  - `Interactive` – run tests one by one
-  - `Stop on failure` - stop the test suite on the first failure
-- Choose `Joystick` as a data source
-- For the first time, you'll be requested to name the environment and specify the API key. You can find the API key in the settings of the environment on Joystick.
-- Paste the `ContentID` of the root config created in the first-time setup step
-- Optionally select secrets from `./secrets` folder
-- The environment info is stored locally (`homeDirectory + "/.witcher/.joystick.json"`) so when you run `witcher` again, you can select an existing profile.
+A failed test unit does not stop the run. Witcher asks what to do next:
 
-# Running in CI environment (non-interactive mode)
+- **Skip it and continue** (the default, so you can press Enter): run the next test units, and ask again at the next failure.
+- **Continue, and do not ask again**: run all remaining test units without a question.
+- **Stop the run**: show the report now. The report lists the test units that did not run.
 
-## In Github Actions
+At the end of the run, the report lists all test units that failed. Under each one, it shows why that test unit failed, for example:
 
-Please refer to the [documentation](https://github.com/marketplace/actions/run-api-test-with-witcher) of running Witcher in Github Actions
+```text
+   ❌  Failed Tests:
+   - Create widget
+       Error: Create widget - Status Code Check Failed! (Expected: 201 | Got: 500)
+   - Get widget
+       Assertion Failed for "responseBody.name": Responded with null (null). Expecting "Widget" (string).
+```
 
-## In other CI environments
+Thus you can find all failures, and their causes, in one run. You do not have to scroll up through the output.
 
-Witcher supports running in non-interactive mode and passing all necessary parameters as CLI arguments.
-Please refer to the `--help` output for the list of available options.
+### Rerun Only the Failed Test Units
+
+After a run with failed test units, Witcher asks if you want to rerun. Select **Yes, only the N failed test units** to run only those test units. This is useful when you fix a test unit in its config and want to check the fix quickly.
+
+A rerun of the failed test units:
+
+- Loads the configs again, so it uses your changes.
+- Uses the variables that the last run ended with: for example, a token from a login test unit, and the same `testRunHash`. Thus a test unit can still use the values that earlier test units set.
+- Does not reset the data that the last run changed. For example, if a failed test unit moved a folder, the folder stays moved. Thus a test unit that changes data can fail for a different reason on a rerun. To start from a clean state, select **Yes, all test units**.
+
+If you rename a failed test unit, Witcher cannot find it, and does not rerun it. This option is available only when you run Witcher interactively.
+
+## Use Configs Hosted on Joystick
+
+1. Run `npx witcher`.
+2. Set the options:
+   - `Interactive`: pause after each test unit.
+   - `Ask what to do when a test unit fails` (on by default): see [When a Test Unit Fails](#when-a-test-unit-fails). If you turn it off, all test units run.
+3. For the data source, choose `Joystick`.
+4. If this is your first time, type a name for the environment and its API key. The API key is in the environment settings on Joystick.
+5. Paste the Content ID of the setup config from the first-time setup.
+6. Optional: select a secrets file from the `./secrets` folder.
+
+Witcher stores the environment data on your machine, in `homeDirectory + "/.witcher/.joystick.json"`. When you run `witcher` again, you can select an existing profile. The file contains your API keys, so Witcher makes it readable only by you (the directory is `0700`, the file `0600`).
+
+# Run in CI (Non-Interactive Mode)
+
+## In GitHub Actions
+
+For GitHub Actions, see the [documentation](https://github.com/marketplace/actions/run-api-test-with-witcher) of the Witcher GitHub Action.
+
+## In Other CI Environments
+
+In non-interactive mode, you give all parameters as CLI arguments.
+For the list of options, see the `--help` output.
 
 ```bash
 npx witcher --help
 ```
 
-Typical usage for local config may look like this:
+A typical command for a local config:
 
 ```bash
 npx witcher local ./testWebServerSetup.json --secret ./path/to/secret.json
+
+# Stop at the first test unit that fails (by default, all test units run and the report lists every failure):
+npx witcher local ./testWebServerSetup.json --stop-on-failure
 ```
 
-And for Joystick-hosted config:
+For a config hosted on Joystick, put the API key in the `WITCHER_API_KEY` environment variable (for example, from a CI secret):
 
 ```bash
-npx witcher joystick --apiKey 'xxxxxxxxxxx' --configId 'test-webserver-setup' --secret ./path/to/secret.json
+WITCHER_API_KEY="$JOYSTICK_API_KEY" npx witcher joystick --configId 'test-webserver-setup' --secret ./path/to/secret.json
+
+# Or use an environment saved in interactive mode (~/.witcher/.joystick.json), by name:
+npx witcher joystick --profile dev1 --configId 'test-webserver-setup'
 ```
 
-The application will exit with code `0` if all tests passed and `1` if at least one test failed.
+Witcher gets the API key from these sources:
+
+1. `--apiKey` or `--profile`. Do not use both: that is an error.
+2. If you use neither, the `WITCHER_API_KEY` environment variable.
+
+> **Caution**
+> Do not use `--apiKey 'xxxxxxxxxxx'` if you can avoid it. A key on the command line goes into the shell history, and other users can see it in process lists.
+
+### Exit Codes
+
+| Code | Meaning                                                                                                                                                                                                                                                                                                                                                                                                |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `0`  | All test units that ran passed.                                                                                                                                                                                                                                                                                                                                                                        |
+| `1`  | One or more test units failed.                                                                                                                                                                                                                                                                                                                                                                         |
+| `2`  | Witcher could not do the run. The cause is one of these: a usage error (unknown command or option, missing argument); no Joystick API key; a config that Witcher cannot load or that is not valid (this includes an unset `WITCHER_VAR_*` variable); a database that is not supported or that Witcher cannot reach; a report file that Witcher cannot write; a run that exited before it was complete. |
+
+### Test Reports for CI
+
+To also write a report, add `--reporter junit` or `--reporter json`, with `--output <file>`. The report lists each test unit with these data:
+
+- The test units config (as the suite)
+- The status: `passed`, `failed` or `skipped`
+- The duration
+- The failure messages
+
+If Witcher cannot do the run, it still writes the report, with the reason. The report redacts secrets in the same way as the console output.
+
+```bash
+npx witcher local ./testSetup.json --reporter junit --output reports/witcher.xml
+```
+
+Most CI test views show JUnit reports. For example, in GitHub Actions:
+
+```yaml
+- run: npx witcher local ./testSetup.json --reporter junit --output reports/witcher.xml
+- uses: mikepenz/action-junit-report@v5
+  if: always()
+  with:
+    report_paths: reports/witcher.xml
+```
+
+### Colour
+
+Witcher colours the output only when the output goes to a terminal. To turn colour off, use `--no-color` or set the `NO_COLOR` environment variable.
 
 # Notes and Details
 
-- Supporting PostgreSQL and mySQL database out-of-the-box. Can be easily extended.
-- Witcher requires two configurations: a Test Setup "root" config and one or more Test Units config. The Test Setup config can reference or more Test Units config.
-- For an example with comments if you have have a PostgreSQL db to check see: `./tests/configs/testSetup.json` and `./tests/configs/testUnits.json`
-- For an example with comments for just API validation see: `./tests/configs/noDbTestSetup.json` and `./tests/configs/noDbTestUnits.json`
+- Witcher supports PostgreSQL and MySQL databases. You can extend it to support other databases.
+- Witcher needs two kinds of config: a setup config (also called the "root" config) and one or more test units configs. The setup config can refer to one or more test units configs.
+- For an example with comments that checks a PostgreSQL database, see `./tests/configs/testSetup.json` and `./tests/configs/testUnits.json`.
+- For an example with comments that does only API validation, see `./tests/configs/noDbTestSetup.json` and `./tests/configs/noDbTestUnits.json`.
 
 ## Schematics
 
@@ -169,41 +251,44 @@ The application will exit with code `0` if all tests passed and `1` if at least 
 
 ![Screenshot 2023-08-08 at 11 05 25 AM](https://github.com/getjoystick/witcher/assets/127026916/8e733301-7d4f-4860-860c-9960f5e44c2b)
 
-At least two configs are required to run Witcher: the "root" config and a test units config with one or more API tests defined.
+To run Witcher, you need at least two configs: the setup config and a test units config with one or more test units.
 
 ### Execution Logic
 
 ![Screenshot 2023-08-19 at 3 51 32 PM](https://github.com/getjoystick/witcher/assets/1041852/51924c9c-3ea5-4b55-b621-ff46ffb83862)
 
-## The Test Setup "Root" Config
+## The Setup Config
 
-This is entry point / starting point of a test run. This should be a .json file in the directory where you want to run `npx witcher`.
+The setup config is the start point of a run. Put it as a .json file in the directory where you run `npx witcher`.
 
 ```jsonc
 {
-  // REQUIRED: An array of Test Unit configuration file names. Should be in the same directory. Test units will be run in the order they are listed here.
+  // REQUIRED: An array of test units config file names, in the same directory. Witcher runs the test units in the order of this list.
   "testUnitsConfigs": ["testUnits.json"],
-  // OPTIONAL: You can put any key:value pair here. They will be available in your test units. See the "Variables" section below for usage.
+  // OPTIONAL: Any key:value pairs. Your test units can use them. See "Variables" below.
   "initialTestRunVariables": {
     "endpointRoot": "http://localhost:5001/",
-    "apiKey": "abc123"
+    "apiKey": "${ env.WITCHER_VAR_API_KEY }" // Read secrets from environment variables. See "Environment Variables" below.
   },
-  // OPTIONAL: You don't need this object if you don't want to check a database for side-effects.
+  // OPTIONAL: Use this object only if you check a database for side effects.
   "databaseConnectionOptions": {
-    "dbms": "postgresql", // We support "postgresql" or "mysql"
+    "dbms": "postgresql", // "postgresql" or "mysql"
     "host": "YOUR DB HOST PATH",
     "port": 12345,
     "user": "YOUR DB USER NAME",
     "password": "YOUR DB PASSWORD",
     "database": "YOUR DB NAME",
-    "sslCertificatePath": "./ca-certificate.cert" // OPTIONAL: If you need to use an SSL certificate. Path is relative to the root directory.
+    "ssl": true, // OPTIONAL: true requires TLS and verifies the server certificate against the trusted CAs of the system (or against sslCertificatePath, if set). false disables TLS. If not set, TLS is required and verified, unless the database is on this machine (localhost, 127.x.x.x, ::1 or a socket path).
+    "sslCertificatePath": "./ca-certificate.cert" // OPTIONAL: The path to an SSL certificate, if you need one. The path is relative to the root directory.
   },
   "testRunnerOptions": {
-    // OPTIONAL. All params below are optional and false by default if not set.
+    // OPTIONAL. All parameters below are optional.
+    "requestTimeoutMs": 30000, // OPTIONAL: A request with no response fails after this number of milliseconds. Default 30000.
+    // OPTIONAL. All parameters below are false if not set.
     "debugResponseOptions": {
-      "showRequestErrors": false, // Show the full request error (no response received).
+      "showRequestErrors": false, // Show the error code, message, method and URL of a failed request (no response).
       "showStatusCode": false, // Show the status code of the response.
-      "showHeaders": false, // Show all of the headers of the response.
+      "showHeaders": false, // Show all headers of the response.
       "showBody": false // Show the full body of the response.
     }
   }
@@ -212,35 +297,51 @@ This is entry point / starting point of a test run. This should be a .json file 
 
 ### Debug Options
 
-- You can show the full error, if any, with the request by setting `testRunningOptions.debugResponseOptions.showRequestErrors`.
-- You can show the full response status code, headers and body by setting the options in the Test Setup config `testRunnerOptions.debugResponseOptions` object. Reference testSetup.json for usage.
+- To show the details of a failed request (error code, message, method and URL), set `testRunnerOptions.debugResponseOptions.showRequestErrors`.
+- To show the full response status code, headers and body, set the options in the `testRunnerOptions.debugResponseOptions` object of the setup config. See testSetup.json for an example.
+- Witcher keeps secrets out of all output, debug output included. Where Witcher would print one of these values, it prints `[redacted]`:
+  - The Joystick API key
+  - The values of `${ env.WITCHER_VAR_* }` variables
+  - The `initialTestRunVariables` of the secrets file (nested values included)
+  - The database user, password and certificate of the secrets file
+  - Variables set with `"sensitive": true`
+- Witcher does not treat values shorter than 8 characters as secrets.
+- Witcher treats every `WITCHER_VAR_*` value as a secret. Thus it also redacts a value there that is not secret, such as a base URL.
+- Witcher always shows these response headers as `[redacted]`, because they carry credentials: `authorization`, `cookie`, `set-cookie`, and names that contain `api-key`, `token`, `secret`, `password` or `session`.
+- Witcher does not register these values with the log masking of GitHub Actions. Thus later steps of a CI job can still print them. Store them as GitHub secrets: GitHub masks those everywhere.
 
-## The Secrets Config
+## The Secrets File
 
-If you want to share the original Setup Config with other developers, but don't want to share your secrets, you can put them in a separate file.
-This file should be in the `./secrets` folder with the `.json` extension.
+You can put your secrets in a separate file. Then you can share the setup config with other developers and keep your secrets private.
+Put the secrets file in the `./secrets` folder, with the `.json` extension.
+The secrets file can contain only the keys below (and `$schema`). Witcher rejects any other key, such as a misspelt `databaseConnectionOption`, and shows the key name.
 
 ```jsonc
 {
   "databaseConnectionOptions": {
-    "dbms": "postgresql", // We support "postgresql" or "mysql"
+    "dbms": "postgresql", // "postgresql" or "mysql"
     "host": "YOUR DB HOST PATH",
     "port": 12345,
     "user": "YOUR DB USER NAME",
     "password": "YOUR DB PASSWORD",
     "database": "YOUR DB NAME",
-    "sslCertificatePath": "./ca-certificate.cert" // OPTIONAL: If you need to use an SSL certificate. Path is relative to the /secrets directory.
+    "ssl": true, // OPTIONAL: true requires TLS and verifies the server certificate against the trusted CAs of the system (or against sslCertificatePath, if set). false disables TLS. If not set, TLS is required and verified, unless the database is on this machine (localhost, 127.x.x.x, ::1 or a socket path).
+    "sslCertificatePath": "./ca-certificate.cert" // OPTIONAL: The path to an SSL certificate, if you need one. The path is relative to the /secrets directory.
+  },
+  // OPTIONAL: Witcher merges these into initialTestRunVariables of the setup config, key by key. If a key is in both, the value here wins.
+  "initialTestRunVariables": {
+    "cmsApiKey": "YOUR API KEY"
   }
 }
 ```
 
 ## The Test Units Config
 
-This should be a .json file that is in the same folder as your root config.
+Put the test units config as a .json file in the same folder as the setup config.
 
 ```jsonc
 {
-    "testUnits": [...] // An array of Test Units
+  "testUnits": [] // An array of test units. See "A Single Test Unit" below.
 }
 ```
 
@@ -248,7 +349,7 @@ This should be a .json file that is in the same folder as your root config.
 
 ![Screenshot 2023-08-19 at 3 45 11 PM](https://github.com/getjoystick/witcher/assets/1041852/f3d0c4b1-fb54-4170-b6ec-fcd982984f1a)
 
-This is one Test Unit. It goes inside the "testUnits" array of the Test Units config.
+This is one test unit. Put it in the "testUnits" array of the test units config.
 
 ```jsonc
 {
@@ -272,7 +373,7 @@ This is one Test Unit. It goes inside the "testUnits" array of the Test Units co
     "tablesToCheck": [
       {
         "tableName": "Widgets",
-        "expectedDelta": 1,
+        "expectedRowCountChange": 1,
         "rowChecks": [
           {
             "queryFilter": {
@@ -287,7 +388,7 @@ This is one Test Unit. It goes inside the "testUnits" array of the Test Units co
       },
       {
         "tableName": "ChangeLog",
-        "expectedDelta": 1
+        "expectedRowCountChange": 1
       }
     ],
     "assertions": [
@@ -314,21 +415,45 @@ This is one Test Unit. It goes inside the "testUnits" array of the Test Units co
 }
 ```
 
+## Editor Autocompletion
+
+Witcher includes a JSON Schema for each kind of config file. To get autocompletion and validation while you type, add a `"$schema"` key at the top of a config. This works in VS Code, JetBrains IDEs and other editors that support JSON Schema. Witcher ignores this key during a run.
+
+If `witcher` is installed in your project (`npm i -D witcher`), use the files in `node_modules`:
+
+```jsonc
+{
+  "$schema": "./node_modules/witcher/schemas/test-units.schema.json",
+  "testUnits": []
+}
+```
+
+```jsonc
+{
+  "$schema": "./node_modules/witcher/schemas/setup.schema.json",
+  "testUnitsConfigs": ["testUnits.json"]
+}
+```
+
+The path is relative to the config file. For example, a secrets file in `./secrets` uses `"../node_modules/witcher/schemas/secrets.schema.json"`. If you run Witcher with `npx witcher` and have no copy in `node_modules`, use the published files. For example, use `https://unpkg.com/witcher/schemas/test-units.schema.json`. To pin a version, add `@<version>` after `witcher`.
+
 ## Variables
 
-### Setting Variables
+### Set Variables
 
-- Variables can be set using the "initialTestRunVariables" object in the setup config, or using any body or header parameter from a response to any test.
-- Variables set in initialTestRunVariables are available immediately to any test.
-- Variables set in Test Unit are only available after they are set; then can be used in any Test Units that come after.
+- You can set variables in two ways:
+  - In the `initialTestRunVariables` object of the setup config
+  - From any body or header parameter of the response to a test unit
+- Variables in `initialTestRunVariables` are available to all test units from the start.
+- A variable that a test unit sets is available only after the test unit sets it. All test units after that can use it.
 
-You can set variables that can be used in subsequent tests using data from any part of the body or header of an API response. See the `variablesToSet` array in the below example. Use `responseBody` or `responseHeader` as the start of your path. Here are some examples of setting variables based on a response from an API call.
+To set a variable from an API response, use the `variablesToSet` array, as in the example below. Start the path with `responseBody` or `responseHeader`. The test units that follow can then use the variable.
 
 ```jsonc
 {
   "variablesToSet": [
     {
-      "path": "responseBody", // The entire response body
+      "path": "responseBody", // The full response body
       "variableName": "myResponseBody"
     },
     {
@@ -340,31 +465,39 @@ You can set variables that can be used in subsequent tests using data from any p
       "variableName": "myBrandName"
     },
     {
-      "path": "responseBody.1.myArray.2.title", // same as responseBody[1].myArray[2].title. Either notation works.
+      "path": "responseBody.1.myArray.2.title", // The same as responseBody[1].myArray[2].title. Both notations work.
       "variableName": "myTitle"
     },
     {
       "path": "responseHeader.some-header",
       "variableName": "myResponseHeader"
+    },
+    {
+      "path": "responseBody.accessToken",
+      "variableName": "accessToken",
+      "sensitive": true // OPTIONAL: Never print the value. All output shows it as [redacted].
     }
   ]
 }
 ```
 
-### Using Variables
+### Use Variables
 
-- Anywhere within the test unit, you can use this pattern `${ myVar }` to use a variable you have previously set.
-- The Test Unit must still validate as JSON, so variable declarations must be used within strings. They can be used as keys as well!
-- For numbers or boolean types, declare the type inside the curly brackets with immediately enclosing double quotes: `"myNumber": "${ someId : number }"` -> OUTPUT `"myNumber": 123`.
-- `"myString": "Doing something with ${ myVar }!!"` is valid
-- `"myNumber": "${ random.number : number }"` is valid
-- `"myBoolean": "${ myBoolean : boolean }"` is valid
+- To use a variable that you set before, write `${ myVar }` anywhere in the test unit.
+- The test unit must stay valid JSON, so put variable references inside strings. You can use them in keys too!
+- For a number or a boolean, declare the type inside the curly brackets, and put the reference directly inside double quotes: `"myNumber": "${ someId : number }"` -> OUTPUT `"myNumber": 123`.
+- These examples are valid:
+  - `"myString": "Doing something with ${ myVar }!!"`
+  - `"myNumber": "${ random.number : number }"`
+  - `"myBoolean": "${ myBoolean : boolean }"`
+- Spaces are optional: `"${myNumber:number}"` is the same as `"${ myNumber : number }"`. Variable names cannot contain `:`.
 
 ```jsonc
 {
   "endpointDetails": {
     "url": "${ endpointRoot }/product/${ productId }/widget/witcher-widget-${ random.hash }",
     "method": "POST",
+    "timeoutMs": 5000, // OPTIONAL: The request timeout for this test unit, in milliseconds. Overrides testRunnerOptions.requestTimeoutMs.
     "headers": {
       "Content-Type": "application/json",
       "Authorization": "Bearer ${ accessToken }"
@@ -372,8 +505,8 @@ You can set variables that can be used in subsequent tests using data from any p
     "body": {
       "data": "{\"widgetName\": \"Auto Test Widget ${ random.hash }\", \"widgetDescription\": \"A fine widget.\"}",
       "title": "My widget title: ${ myTitle }",
-      "myNumber": "${myNumber : number }", // If you declare a type, and it is immediately surrounded by double quotes: will rendered as "myNumber": 123
-      "myBoolean": "${myNumber : boolean }" // If you declare a type, and it is immediately surrounded by double quotes: will rendered as "myBoolean": true/false
+      "myNumber": "${myNumber : number }", // A declared type, directly inside double quotes. The output is "myNumber": 123
+      "myBoolean": "${myBoolean : boolean }" // A declared type, directly inside double quotes. The output is "myBoolean": true/false
     }
   }
 }
@@ -381,108 +514,141 @@ You can set variables that can be used in subsequent tests using data from any p
 
 ### Special Variables
 
-There are some special variables you can use.
+You can use these special variables:
 
-- `${ random.hash }` Will insert a random 8 character hash. The hash will be the same for any Test Unit but will be different for different Test Units.
-- `${ random.number }` Will insert a random number between 0-10000. The number will be the same for any Test Unit but will be different for different Test Units.
-- `${ testRunHash }` Will insert a hash that represents the current full test run. It will be the same everywhere you use it during one test run.
-- `${ dateTime.now }"` Will insert the date time as yyyy-mm-ddd hh:mm:ss.
+| Variable             | Value                                                                                                                              |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `${ random.hash }`   | A random 6-character hash of lowercase letters and digits. The hash is the same in one test unit, but different in each test unit. |
+| `${ random.number }` | A random number between 0 and 10000. The number is the same in one test unit, but different in each test unit.                     |
+| `${ testRunHash }`   | A hash for the current run. It is the same everywhere in one run.                                                                  |
+| `${ dateTime.now }`  | The current UTC date and time in ISO 8601 format, for example `2026-11-30T07:54:41Z`.                                              |
+
+### Environment Variables
+
+Do not put API keys and tokens for the services that you test in your configs. All users with access to the configs can read them (for example, on Joystick). Read them from environment variables:
+
+- `${ env.WITCHER_VAR_NAME }` inserts the value of the environment variable `WITCHER_VAR_NAME`. Witcher reads only variables whose names start with `WITCHER_VAR_`. Thus a config cannot read other secrets on the machine, such as `GITHUB_TOKEN`.
+- You can use these references in test units. To define a variable one time, use them in `initialTestRunVariables` of the setup config or the secrets file. For example, set `"cmsApiKey": "${ env.WITCHER_VAR_CMS_API_KEY }"`, then use `"x-api-key": "${ cmsApiKey }"` in test units.
+- Types work as for other variables: `"port": "${ env.WITCHER_VAR_PORT : number }"`. The `: boolean` type accepts `true` or `false`.
+- If a referenced variable is not set or is empty, the run fails before Witcher sends a request. The message is: `Environment variable "WITCHER_VAR_CMS_API_KEY" is not set.`
+- Witcher never reads values from responses as references. If a response contains `${ env.WITCHER_VAR_X }`, Witcher uses it as plain text.
+
+```bash
+WITCHER_VAR_CMS_API_KEY="$CMS_API_KEY" npx witcher local ./testSetup.json
+```
 
 ## Database Checking
 
 ### With Database Checking
 
-- Reference the information in testSetup.json and testUnits.json as you see fit for your endpoints and database.
-- Supports a row count delta on any table. Will do a count on the designated tables before and after the test unit and compare the difference and if it matches what you expect.
-- Supports checking value on any column with a query filter
-- Supports checking all tables not explicitly mentioned have 0 row count changes.
+- Use testSetup.json and testUnits.json as a reference for your endpoints and database.
+- Row count change: Witcher counts the rows in the tables that you specify, before and after the test unit. Then it compares the difference with the value that you expect.
+- Column values: Witcher can check the value in any column, with a query filter.
+- No unexpected changes: Witcher can check that the row counts of all other tables do not change (`tablesHaveNoUnexpectedRowCountChanges`). On MySQL, this check covers only the connected database.
+- Supported databases: PostgreSQL and MySQL. Tested with PostgreSQL 17 and MySQL 8.4 LTS.
+- **TLS is required by default for a database that is not on this machine.** Witcher also verifies the server certificate, so credentials never go across a network in plain text. For a database on another host without TLS (for example, a Docker Compose service), set `"ssl": false`. `"ssl": false` always disables TLS, whatever the value of `PGSSLMODE`.
+- Column values keep the type that the database driver returns, and assertions compare strictly by type:
+  - Integer columns are numbers (`"value = 42"`). This includes `bigint`, when the value is exact.
+  - `numeric`/`decimal` columns are strings (`"value = '12.50'"`), so that no precision is lost.
+- **MySQL 8 and later need TLS.** Their default login method (`caching_sha2_password`) sends the password only over an encrypted connection. If you use MySQL 8 or later, set one of these:
+  - `"ssl": true`, if a public CA signed the server certificate.
+  - `"sslCertificatePath"`, for example to the server's own `ca.pem`.
+
+  For MySQL, Witcher verifies the certificate chain, but not the hostname.
 
 ### Without Database Checking
 
-- Reference the information in noDbTestSetup.json and noDbTestUnits.json as you see fit for your endpoints.
-- On the Test Setup config, `databaseConnectionOptions` is optional.
-- On the Test Unit config, `TestUnit.validation.tablesToCheck` array is optional.
+- Use noDbTestSetup.json and noDbTestUnits.json as a reference for your endpoints.
+- In the setup config, `databaseConnectionOptions` is optional.
+- In the test unit, the `TestUnit.validation.tablesToCheck` array is optional.
 
 ## Validation and Assertions
 
-With Witcher, you can validate three things:
+Witcher can validate three things:
 
-- Simple database row count deltas for before and after the API call
-- Make assertions on the responseBody or responseHeader.
-- Make row-level checks on single DB tables with a simple filter.
+- The row count change of database tables, before and after the API call
+- The responseBody or responseHeader, with assertions
+- The row values in a single database table, with a filter
 
-Simply add a `"validation"` object to the Test Unit. Usage reference below.
+To validate, add a `"validation"` object to the test unit. See the examples below.
 
-### Validation Usage Examples
+### Validation Examples
 
 ```jsonc
-"validation": {
+{
+  "validation": {
     // OPTIONAL: "statusCode"
-    // If not set, will default to 200. You may have cases where non-200 is valid. Can be a range.
-    // Valid Examples: 200, ["200-299"], ["400-499", "200-299"]
+    // If not set, the default is 200. In some cases, a code other than 200 is valid.
+    // Use a code, or a list of codes, "NNN-NNN" ranges and "Nxx" status classes.
+    // Valid examples: 200, [201, 204], ["201"], ["200-299"], ["2xx"], ["400-499", "200-299"], ["4xx", "5xx"]
     "statusCode": 400,
 
     // OPTIONAL: "tablesToCheck"
-    // You must have a database configured in the Setup Config to use this feature.
+    // To use this feature, configure a database in the setup config.
     "tablesToCheck": [
-        {
-            "tableName": "MyTableName",
-            "expectedRowCountChange": 1, // Will do a count on the table before and after the test unit and compare the difference.
-            // OPTIONAL: rowChecks
-            "rowChecks": [
-                {
-                    // OPTIONAL: queryFilter. If not present, will return every check every row from the table.
-                    "queryFilter": {
-                        "widgetSlug": "witcher-widget-${ random.hash }" // the WHERE clause of a query. e.g. SELECT * from "MyTableName" WHERE "widgteSlug" = 'witcher-widget-${ random.hash }'
-                    },
-                    // OPTIONAL: rowCountAssertions. If not present, expecting row count > 0
-                    "rowCountAssertion": "value = 1", // make assertions on the count of rows that are returned.
-                    // OPTIONAL: columnChecks. Key:value pairs where the key is the column name and value is the assertion. If not present, no column checks will be performed.
-                    "columnChecks": {
-                        "productId": "value = '${ productId}'" // make assertions on the value in individual columns.
-                    }
-                }
-            ]
-        },
-        {
-            "tableName": "MyOtherTableName",
-            "expectedRowCountChange": -1
-        }
+      {
+        "tableName": "MyTableName",
+        "expectedRowCountChange": 1, // Witcher counts the rows before and after the test unit, and compares the difference.
+        // OPTIONAL: rowChecks
+        "rowChecks": [
+          {
+            // OPTIONAL: queryFilter. If not set, the checks apply to all rows of the table.
+            "queryFilter": {
+              "widgetSlug": "witcher-widget-${ random.hash }" // The WHERE clause of a query, for example: SELECT * from "MyTableName" WHERE "widgetSlug" = 'witcher-widget-${ random.hash }'
+            },
+            // OPTIONAL: rowCountAssertion. If not set, the row count must be more than 0.
+            "rowCountAssertion": "value = 1", // An assertion on the number of rows that the query returns.
+            // OPTIONAL: columnChecks. Key:value pairs: the key is the column name, and the value is the assertion. If not set, Witcher does no column checks.
+            "columnChecks": {
+              "productId": "value = '${ productId}'" // An assertion on the value in a column.
+            }
+          }
+        ]
+      },
+      {
+        "tableName": "MyOtherTableName",
+        "expectedRowCountChange": -1
+      }
     ],
 
     // OPTIONAL: "tablesHaveNoUnexpectedRowCountChanges"
-    // This will check through all the db tables not explicitly defined in tablesToCheck and make sure row count changes for before and after the API call is 0.
-    // The explicitly defined tables in "tablesToCheck" will use the expectedRowCountChange there.
-    // If you have 12 tables, this will make 12 db calls before and again 12 calls after the API call.
+    // Witcher checks all database tables that are not in tablesToCheck. The row count of each table must not change during the API call.
+    // The tables in "tablesToCheck" use their expectedRowCountChange.
+    // If you have 12 tables, Witcher makes 12 database calls before the API call, and 12 calls after it.
     "tablesHaveNoUnexpectedRowCountChanges": true,
 
     // OPTIONAL: "assertions"
     "assertions": [
-        {
-            "path": "responseBody.name",
-            "assertion": "exists" // a value at the path must exist.
-        },
-        {
-            "path": "responseBody.name",
-            "assertion": "typeof string" // "typeof [string, number, boolean, object, array, null]": the type of the value at the path must match the comparison.
-        },
-        {
-            "path": "responseBody.name",
-            "assertion": "value = 'myValue'" // "value [<,>,<=,>=,=,!=] X": the value at the path must match the comparison against X.
-        },
-        {
-            "path": "responseBody.name",
-            "assertion": "value = 'Hello, ${ myVar}'" // You can use variables previously set in assertions also.
-        },
-        {
-            "path": "responseBody.array",
-            "assertion": "length >= ${ someNumber }" // you can use variables in assertions!
-        },
-        {
-            "path": "responseHeader.myHeader",
-            "assertion": "value = 'hello'" // you can check headers as well.
-        }
+      {
+        "path": "responseBody.name",
+        "assertion": "exists" // A value must exist at the path.
+      },
+      {
+        "path": "responseBody.name",
+        "assertion": "typeof string" // "typeof [string, number, boolean, object, array, null]": The type of the value at the path must match.
+      },
+      {
+        "path": "responseBody.name",
+        "assertion": "value = 'myValue'" // "value [<,>,<=,>=,=,!=] X": The value at the path must match the comparison with X.
+      },
+      {
+        "path": "responseBody.count",
+        "assertion": "value >= 5" // Witcher compares values with their own type. <, >, <=, >= compare numbers with numbers and strings with strings. "value = 42" does not match the string "42". A missing value fails all comparisons, "!=" included.
+      },
+      {
+        "path": "responseBody.name",
+        "assertion": "value = 'Hello, ${ myVar}'" // You can also use variables that you set before in assertions.
+      },
+      {
+        "path": "responseBody.array",
+        "assertion": "length >= ${ someNumber }" // Variables work here too!
+      },
+      {
+        "path": "responseHeader.myHeader",
+        "assertion": "value = 'hello'" // You can also check headers.
+      }
     ]
+  }
 }
 ```
 
@@ -563,4 +729,4 @@ Get the config!
 
 ---
 
-Happy testing! Contributions welcome!
+Happy testing! Contributions are welcome!

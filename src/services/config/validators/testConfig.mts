@@ -1,115 +1,13 @@
+import { InvalidSetupConfigError } from "./setupConfig.mjs";
+import { formatValidationError } from "./shared.mjs";
 import Ajv from "ajv";
+import { TestUnitsConfigSchema } from "./schemas.mjs";
 import { Assertion, PathToVariableMap, TableToCheck, TestConfig, TestUnitsConfigRaw } from "../../../models/models.mjs";
 import { validateAssertion, variableRegexFullSyntax } from "../../../helpers.mjs";
 import TestRunnerService from "../../testRunnerService.mjs";
+import { EnvValueType, isEnvReference, readEnvVariable } from "../../envVariables.mjs";
 
-export const testUnitsConfigValidator = new Ajv().compile({
-  type: "object",
-  properties: {
-    testUnits: {
-      type: "array",
-      items: {
-        type: "object",
-        properties: {
-          name: { type: "string" },
-          description: { type: "string" },
-          waitForMs: { type: "number", minimum: 0 },
-          endpointDetails: {
-            type: "object",
-            properties: {
-              method: { type: "string" },
-              url: { type: "string" },
-              headers: {
-                type: "object",
-                additionalProperties: true,
-              },
-              body: {},
-            },
-            required: ["method", "url"],
-          },
-          variablesToSet: {
-            type: "array",
-            items: {
-              type: "object",
-              properties: {
-                variableName: { type: "string" },
-                path: { type: "string" },
-              },
-              required: ["variableName", "path"],
-            },
-          },
-          validation: {
-            type: "object",
-            properties: {
-              assertions: {
-                type: "array",
-                items: {
-                  type: "object",
-                  properties: {
-                    path: { type: "string" },
-                    assertion: { type: "string" },
-                  },
-                  required: ["path", "assertion"],
-                  additionalProperties: false,
-                },
-              },
-              tablesToCheck: {
-                type: "array",
-                items: {
-                  type: "object",
-                  properties: {
-                    tableName: { type: "string" },
-                    schemaName: { type: "string" },
-                    rowChecks: {
-                      type: "array",
-                      items: {
-                        type: "object",
-                        properties: {
-                          queryFilter: {
-                            type: "object",
-                            additionalProperties: true,
-                          },
-                          columnChecks: {
-                            type: "object",
-                            additionalProperties: true,
-                          },
-                          rowCountAssertion: { type: "string" },
-                        },
-                        anyOf: [
-                          { required: ["columnChecks"] },
-                          { required: ["rowCountAssertion"] },
-                          { required: ["rowCountAssertion", "columnChecks"] },
-                        ],
-                        additionalProperties: false,
-                      },
-                    },
-                    expectedRowCountChange: { type: "number" },
-                    additionalProperties: false,
-                  },
-                  required: ["tableName"],
-                },
-              },
-              statusCode: {
-                oneOf: [
-                  { type: "number" },
-                  {
-                    type: "array",
-                    items: { type: "string" },
-                  },
-                ],
-              },
-              tablesHaveNoUnexpectedRowCountChanges: { type: "boolean" },
-            },
-          },
-        },
-        required: ["name", "endpointDetails"],
-        additionalProperties: false,
-      },
-    },
-  },
-  required: ["testUnits"],
-  additionalProperties: false,
-});
+export const testUnitsConfigValidator = new Ajv().compile(TestUnitsConfigSchema);
 
 // TODO: Support multiple endpoints and databases, and a way in the TestConfig to specify which one to use.
 export const validateConfigsAndExtractTestSet = (
@@ -122,9 +20,12 @@ export const validateConfigsAndExtractTestSet = (
     if (!testUnitsConfigValidator(testsUnitsConfigs[i])) {
       console.error(`    🛑 Test Units validation failed at index ${i}:`);
       testUnitsConfigValidator.errors?.forEach((error) => {
-        console.error(`    ${error.instancePath} ${error.message}`);
+        console.error(`    ${formatValidationError(error)}`);
       });
-      throw new Error(`Test config validation failed.`);
+      throw new InvalidSetupConfigError(
+        `Test config validation failed.`,
+        testUnitsConfigValidator.errors?.map(formatValidationError) ?? [],
+      );
     }
 
     tests = tests.concat(testsUnitsConfigs[i].testUnits);
@@ -141,6 +42,17 @@ export const validateConfigsAndExtractTestSet = (
     // check if the variables have been previously defined.
     if (matches) {
       for (const match of matches) {
+        // Environment variables are checked now, so a missing one fails the run before any request is sent.
+        if (isEnvReference(match[1])) {
+          try {
+            readEnvVariable(match[1], process.env, match[3] as EnvValueType | undefined);
+          } catch (e) {
+            console.error(`    🛑 Test Units configuration validation failed.`);
+            console.error(`       Test Unit "${test.name}": ${(e as Error).message}`);
+            throw e;
+          }
+          continue;
+        }
         if (!definedVariables.has(match[1])) {
           console.error(`    🛑 Test Units configuration validation failed.`);
           console.error(
@@ -149,7 +61,7 @@ export const validateConfigsAndExtractTestSet = (
               `${match[1]}` +
               ` }" before it is set. Please set the variable before using it.`,
           );
-          throw new Error(`Attempting to use variable prior to assignment`);
+          throw new Error(`Test Unit "${test.name}" attempts to use variable "\${ ${match[1]} }" before it is set.`);
         }
       }
     }
@@ -184,9 +96,9 @@ const validateRawAssertion = (idx: number, name: string, assertion: { path: stri
     validateAssertion(assertion.path, assertion.assertion);
   } catch (error) {
     if (error instanceof Error) {
-      throw new Error(`Test config "${name}": ${error.message}`);
+      throw new Error(`Test config "${name}": ${error.message}`, { cause: error });
     }
-    throw new Error(`Test config "${name}": ${error}`);
+    throw new Error(`Test config "${name}": ${error}`, { cause: error });
   }
 };
 
@@ -205,8 +117,8 @@ const validateRawTableToCheck = (idx: number, name: string, tableToCheck: TableT
     });
   } catch (error) {
     if (error instanceof Error) {
-      throw new Error(`Test "${name}" has invalid db table assertion: ${error.message}`);
+      throw new Error(`Test "${name}" has invalid db table assertion: ${error.message}`, { cause: error });
     }
-    throw new Error(`Test "${name}" has invalid db table row assertion: ${error}`);
+    throw new Error(`Test "${name}" has invalid db table row assertion: ${error}`, { cause: error });
   }
 };

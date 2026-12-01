@@ -1,24 +1,43 @@
+import { errorMessage } from "../errors.mjs";
+import { fail } from "../output/testOutput.mjs";
 import axios, { AxiosError } from "axios"; // Newer node has fetch built in, node-fetch has known issue with hanging with larger responses. Using axios for now.
-import { AxiosResponse, AxiosRequestConfig } from "axios";
-import { TestConfig, TestRunnerOptions as TestRunnerOptions, TestRunVariables } from "../models/models.mjs";
+import { AxiosResponse, AxiosRequestConfig, RawAxiosRequestHeaders } from "axios";
+import {
+  DebugResponseOptions,
+  EndpointDetails,
+  TestConfig,
+  TestRunnerOptions,
+  TestRunVariables,
+} from "../models/models.mjs";
 import DatabaseServiceInterface from "./db/databaseServiceInterface.mjs";
+import { EnvValueType, isEnvReference, readEnvVariable } from "./envVariables.mjs";
+import { registerSecret } from "../redaction.mjs";
+import { colorize } from "../output/colors.mjs";
 import {
   responseLoggingAndDiagnostics,
   setTestRunVariablesFromResponse,
   FetchUtils,
+  randomHash,
   checkAssertion,
   variableRegex,
-  variableRegexNumber,
+  typedVariableRegex,
   getUTCTimeNowString,
   checkStatusCode,
   checkTables,
 } from "../helpers.mjs";
 
+export const DEFAULT_REQUEST_TIMEOUT_MS = 30000;
+
+// The request timeout for a test unit: its own timeoutMs, else the run's requestTimeoutMs, else 30 s.
+export function requestTimeoutMs(endpointDetails: EndpointDetails, testRunnerOptions: TestRunnerOptions | undefined) {
+  return endpointDetails.timeoutMs ?? testRunnerOptions?.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
+}
+
 export default class TestRunnerService {
   // create a testRunHash string variable to use later
   public testRunVariables: TestRunVariables;
   private dbService!: DatabaseServiceInterface;
-  private testRunnerOptions: TestRunnerOptions = {
+  private testRunnerOptions: TestRunnerOptions & { debugResponseOptions: DebugResponseOptions } = {
     debugResponseOptions: {
       showBody: false,
       showHeaders: false,
@@ -35,13 +54,22 @@ export default class TestRunnerService {
   ) {
     // Set a unique testRunHash for this test run.
     this.testRunVariables = initialTestRunVariables;
-    this.testRunVariables["testRunHash"] = Math.random().toString(36).substring(2, 8);
+    this.testRunVariables["testRunHash"] = randomHash();
 
     // TODO: refactor handling of optional dbService.
     if (typeof dbService !== "undefined") this.dbService = dbService;
 
     // TODO: refactor handling of test run options with optional assignment for individual options.
-    if (typeof testRunnerOptions !== "undefined") this.testRunnerOptions = testRunnerOptions;
+    if (typeof testRunnerOptions !== "undefined") {
+      this.testRunnerOptions = {
+        ...this.testRunnerOptions,
+        ...testRunnerOptions,
+        debugResponseOptions: {
+          ...this.testRunnerOptions.debugResponseOptions,
+          ...testRunnerOptions.debugResponseOptions,
+        },
+      };
+    }
   }
 
   public async runTest(testConfigRaw: TestConfig): Promise<boolean> {
@@ -95,13 +123,16 @@ export default class TestRunnerService {
     }
 
     // Construct the API Request Config
+    const timeoutMs = requestTimeoutMs(testConfig.endpointDetails, this.testRunnerOptions);
     const requestConfig: AxiosRequestConfig = {
       method: testConfig.endpointDetails.method,
       validateStatus: null,
+      timeout: timeoutMs,
     };
 
     if (testConfig?.endpointDetails?.headers) {
-      requestConfig.headers = testConfig.endpointDetails.headers;
+      // The schema allows any JSON value; axios sends them as they always were.
+      requestConfig.headers = testConfig.endpointDetails.headers as RawAxiosRequestHeaders;
     }
 
     if (testConfig?.endpointDetails?.body) {
@@ -112,27 +143,46 @@ export default class TestRunnerService {
     try {
       apiResponse = await axios(testConfig.endpointDetails.url, requestConfig);
     } catch (error) {
-      // TODO: improve error handling with optional keep going or stop the entire run.
+      if (axios.isAxiosError(error) && (error.code === "ECONNABORTED" || error.code === "ETIMEDOUT")) {
+        fail(`🔗❌ Error: Request timed out after ${timeoutMs} ms.`);
+        return false;
+      }
 
       if (this.testRunnerOptions.debugResponseOptions?.showRequestErrors) {
-        console.error("🔗❌ Error: Test skipped! An error occurred while attempting the API call.");
-        console.error(error);
+        // Only a summary: the raw error holds the whole request config, including its headers.
+        fail("🔗❌ Error: Test skipped! An error occurred while attempting the API call.");
+        if (axios.isAxiosError(error)) {
+          fail(`🔗❌ ${error.code ?? "ERROR"} - ${error.message}`);
+          fail(`🔗❌ ${requestConfig.method?.toUpperCase()} ${testConfig.endpointDetails.url}`);
+          if (error.response) {
+            fail(`🔗❌ Response status: ${error.response.status}`);
+          }
+        } else {
+          fail(`🔗❌ ${errorMessage(error)}`);
+        }
         return false;
       }
 
       if (axios.isAxiosError(error)) {
         const axiosError = error as AxiosError;
-        console.error(
+        fail(
           "🔗❌ Error: Test skipped! An error occurred while attempting the API call. Set debugResponseOptions.showRequestError to see details.",
         );
-        console.error(`🔗❌ ${axiosError.code} - ${axiosError.message}`);
+        fail(`🔗❌ ${axiosError.code} - ${axiosError.message}`);
         return false;
       }
 
-      console.error(
+      fail(
         "🔗❌ Error: Test skipped! An error occurred while attempting the API call. Set debugResponseOptions.showRequestError to see details.",
       );
       return false;
+    }
+
+    // Values captured as sensitive must not appear in this response's diagnostics either.
+    for (const variableToSet of testConfig.variablesToSet ?? []) {
+      if (variableToSet.sensitive) {
+        registerSecret(FetchUtils.getValueFromResponseAndPath(apiResponse, variableToSet.path, false));
+      }
     }
 
     // General logging and diagnostics
@@ -150,23 +200,21 @@ export default class TestRunnerService {
     const expectedStatusCode = testConfig?.validation?.statusCode || 200;
     if (checkStatusCode(apiResponse.status, expectedStatusCode)) {
       console.info(
-        `✅ Status Code Check Success! (Got ` +
-          "\x1b[36;1m" +
-          `${apiResponse.status}` +
-          "\x1b[0m" +
+        `✅ Status Code Check Success! (Got ${colorize(String(apiResponse.status), "highlight")}` +
           ` as expected${testConfig.validation?.statusCode ? "" : " default"}.)`,
       );
       if (testConfig.variablesToSet) {
         try {
           await setTestRunVariablesFromResponse(this.testRunVariables, testConfig.variablesToSet, apiResponse);
         } catch (e) {
-          console.info(`❌❌❌ Error: ${testConfig.name} - Variable Setting Failed!`, e);
+          fail(`❌❌❌ Error: ${testConfig.name} - Variable Setting Failed! ${errorMessage(e)}`, "info");
           success = false;
         }
       }
     } else {
-      console.info(
+      fail(
         `❌❌❌ Error: ${testConfig.name} - Status Code Check Failed! (Expected: ${expectedStatusCode} | Got: ${apiResponse.status})`,
+        "info",
       );
       success = false;
     }
@@ -183,10 +231,16 @@ export default class TestRunnerService {
     if (testConfig.validation?.assertions) {
       // iterate over the assertions array
       for (const assertion of testConfig.validation.assertions) {
-        const actualValue = await FetchUtils.getValueFromResponseAndPath(apiResponse, assertion.path, false);
-        if (checkAssertion(assertion.path, actualValue, assertion.assertion, true)) {
-          console.info(`🛂 ✅ Assertion Success! ${assertion.assertion} for ${assertion.path}.`);
-        } else {
+        // An error in one assertion fails it, and the remaining assertions still run.
+        try {
+          const actualValue = await FetchUtils.getValueFromResponseAndPath(apiResponse, assertion.path, false);
+          if (checkAssertion(assertion.path, actualValue, assertion.assertion, true)) {
+            console.info(`🛂 ✅ Assertion Success! ${assertion.assertion} for ${assertion.path}.`);
+          } else {
+            success = false;
+          }
+        } catch (e) {
+          fail(`🛂 ❌ Assertion Failed for "${assertion.path}": ${errorMessage(e)}`);
           success = false;
         }
       }
@@ -208,61 +262,62 @@ export default class TestRunnerService {
    * @returns JSON parsed string with variables replaced
    */
   public static replaceVariables(testConfigRaw: TestConfig, variables: { [key: string]: string }): TestConfig {
-    const rawString = JSON.stringify(testConfigRaw);
+    // Predefined variables are fixed for the whole test unit.
+    const predefined: { [key: string]: unknown } = {
+      "random.hash": randomHash(),
+      "dateTime.now": getUTCTimeNowString(),
+      "random.number": Math.floor(Math.random() * 10000),
+    };
 
-    // Yes, probably a way to do this with a single regex, but this works for now.
-    // "${variableName:TYPE}" will replace the entire symbol, including the double quotes.
-    const stringWithNumbersReplaced = rawString.replace(variableRegexNumber, (match: string, variableKey: string) => {
-      // if variableKey is random.number, generate a random number between 0 and 10000 and return it.
-      if (variableKey === "random.number") {
-        return Math.floor(Math.random() * 10000).toString();
+    const lookup = (variableKey: string): unknown => {
+      if (isEnvReference(variableKey)) {
+        return readEnvVariable(variableKey);
       }
-
-      const variableValue = variables[variableKey];
-      // If the variable key is not found in the variables object, throw an error
+      if (variableKey in predefined) {
+        return predefined[variableKey];
+      }
+      const variableValue = (variables as { [key: string]: unknown })[variableKey];
       if (variableValue === undefined) {
         throw new Error(`Variable "${variableKey}" not found.`);
       }
-
-      // check the typeof variableValue and return it if it is a number or boolean.
-      if (typeof variableValue === "number" || typeof variableValue === "boolean") {
-        return variableValue;
-      }
-
-      // error!
-      throw new Error(`Variable "${variableKey}" is not correct type.`);
-    });
-
-    // Setting these before the regex so they are constant for any particular test unit.
-    const dateNowISOString = getUTCTimeNowString();
-    const randomHash = Math.random().toString(36).substring(2, 8);
-    const randomNumber = Math.floor(Math.random() * 10000).toString();
-
-    const finalString = stringWithNumbersReplaced.replace(variableRegex, (match: string, variableKey: string) => {
-      // if the variableKey is random.hash, generate a random hash of 6 characters and return it.
-      if (variableKey === "random.hash") {
-        return randomHash;
-      }
-
-      // if the variableKey is dateTime.now, return current time ISO string with resolution to seconds.
-      if (variableKey === "dateTime.now") {
-        return dateNowISOString;
-      }
-
-      // if variableKey is random.number, generate a random number between 0 and 10000 and return it.
-      if (variableKey === "random.number") {
-        return randomNumber;
-      }
-
-      const variableValue = variables[variableKey];
-      // If the variable key is not found in the variables object, throw an error
-      if (variableValue === undefined) {
-        throw new Error(`Variable "${variableKey}" not found.`);
-      }
-      // Return the value of the variable
       return variableValue;
-    });
+    };
 
-    return JSON.parse(finalString);
+    // Untyped "${ x }" is replaced as text anywhere in a string.
+    const substituteText = (text: string): string =>
+      text.replace(variableRegex, (match: string, variableKey: string) => String(lookup(variableKey)));
+
+    // A string that is exactly "${ x : number }" or "${ x : boolean }" becomes the raw number or boolean.
+    const substituteValue = (text: string): unknown => {
+      const typed = text.match(typedVariableRegex);
+      if (typed && isEnvReference(typed[1])) {
+        return readEnvVariable(typed[1], process.env, typed[2] as EnvValueType);
+      }
+      if (typed) {
+        const variableValue = lookup(typed[1]);
+        if (typeof variableValue === "number" || typeof variableValue === "boolean") {
+          return variableValue;
+        }
+        throw new Error(`Variable "${typed[1]}" is not correct type.`);
+      }
+      return substituteText(text);
+    };
+
+    // Substitute inside the parsed config (string values and object keys), so a value can never change the
+    // structure of the config: quotes, backslashes and newlines in values are kept as data.
+    const walk = (node: unknown): unknown => {
+      if (typeof node === "string") {
+        return substituteValue(node);
+      }
+      if (Array.isArray(node)) {
+        return node.map(walk);
+      }
+      if (node !== null && typeof node === "object") {
+        return Object.fromEntries(Object.entries(node).map(([key, value]) => [substituteText(key), walk(value)]));
+      }
+      return node;
+    };
+
+    return walk(testConfigRaw) as TestConfig;
   }
 }

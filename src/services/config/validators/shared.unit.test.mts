@@ -1,5 +1,5 @@
 import Ajv, { ValidateFunction } from "ajv";
-import { databaseConnectionOptionsValidator } from "./shared.mjs";
+import { databaseConnectionOptionsValidator, formatValidationError } from "./shared.mjs";
 
 describe("DB connection options test", () => {
   let validate: ValidateFunction;
@@ -58,5 +58,59 @@ describe("DB connection options test", () => {
       expect(validate.errors).not.toBeNull();
       expect(result).toBeFalsy();
     });
+  });
+
+  describe("`ssl` option", () => {
+    const base = {
+      dbms: "postgresql",
+      host: "...",
+      database: "...",
+      user: "...",
+      password: "...",
+    };
+
+    it.each([true, false])("should allow ssl: %s", (ssl) => {
+      expect(validate({ ...base, ssl })).toBeTruthy();
+      expect(validate.errors).toBeNull();
+    });
+
+    it("should allow ssl: true together with a certificate", () => {
+      expect(validate({ ...base, ssl: true, sslCertificatePath: "ca.crt" })).toBeTruthy();
+    });
+
+    it.each(["sslCertificate", "sslCertificatePath"])("should disallow ssl: false together with %s", (key) => {
+      expect(validate({ ...base, ssl: false, [key]: "ca" })).toBeFalsy();
+    });
+
+    it("should disallow a non-boolean ssl", () => {
+      expect(validate({ ...base, ssl: "require" })).toBeFalsy();
+    });
+  });
+});
+
+// B10: with typos now rejected, the message must name the unknown key.
+describe("formatValidationError (B10)", () => {
+  it("names an unknown key", () => {
+    expect(
+      formatValidationError({
+        instancePath: "/testUnits/0/validation",
+        message: "must NOT have additional properties",
+        params: { additionalProperty: "statuscode" },
+        keyword: "additionalProperties",
+        schemaPath: "",
+      }),
+    ).toBe('/testUnits/0/validation must NOT have additional properties: "statuscode"');
+  });
+
+  it("keeps other messages as they were", () => {
+    expect(
+      formatValidationError({
+        instancePath: "/a",
+        message: "must be string",
+        params: {},
+        keyword: "type",
+        schemaPath: "",
+      }),
+    ).toBe("/a must be string");
   });
 });

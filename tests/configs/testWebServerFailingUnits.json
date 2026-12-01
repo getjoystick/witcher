@@ -1,0 +1,28 @@
+{
+  "testUnits": [
+    {
+      "name": "Deliberately failing assertion",
+      "endpointDetails": {
+        "url": "${ endpointRoot }/healthcheck",
+        "method": "GET",
+        "headers": {}
+      },
+      "validation": {
+        "assertions": [
+          {
+            "path": "responseBody.status",
+            "assertion": "value = 'not-ok'"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Passing test after the failure",
+      "endpointDetails": {
+        "url": "${ endpointRoot }/healthcheck",
+        "method": "GET",
+        "headers": {}
+      }
+    }
+  ]
+}

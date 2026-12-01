@@ -1,45 +1,67 @@
+import { WitcherSetupError } from "../../errors.mjs";
+import { connectionErrorMessage, tlsMode } from "./tls.mjs";
 import pg from "pg";
 import { StandardizedDatabaseConnectionOptions } from "../../models/models.mjs";
 import DatabaseServiceInterface from "./databaseServiceInterface.mjs";
 
+type Row = Record<string, unknown>;
+
+// bigint (int8) as a number when it is exact, so assertions compare it with numbers (strict types), as mysql2
+// does for BIGINT. Larger values stay strings, and numeric stays a string (as mysql2's DECIMAL): a number could
+// lose precision. Per pool, so pg's global parsers are untouched.
+const parseBigint = (value: string): number | string => {
+  const number = Number(value);
+  return Number.isSafeInteger(number) ? number : value;
+};
+function getTypeParser(oid: number, format?: "text" | "binary") {
+  if (oid === pg.types.builtins.INT8 && format !== "binary") {
+    return parseBigint;
+  }
+  return pg.types.getTypeParser(oid, format);
+}
+
+// The pool configuration. ssl is always set (false too), so PGSSLMODE in the environment cannot change it.
+export function buildPoolConfig(options: StandardizedDatabaseConnectionOptions): pg.PoolConfig {
+  const { host, port, user, password, database, sslCertificate } = options;
+  const mode = tlsMode(options);
+  return {
+    host,
+    port,
+    user,
+    password,
+    database,
+    ssl: mode === "verify-ca" ? { ca: sslCertificate } : mode === "verify",
+    types: { getTypeParser: getTypeParser as pg.CustomTypesConfig["getTypeParser"] },
+  };
+}
+
 export default class Postgres implements DatabaseServiceInterface {
-  private tables: { tableName: string; tableSchema: string }[] | null = null;
   public pool: pg.Pool | undefined;
 
   async connect(databaseConnectionOptions: StandardizedDatabaseConnectionOptions): Promise<void> {
-    const config: pg.PoolConfig = databaseConnectionOptions;
-    if (databaseConnectionOptions.sslCertificate) {
-      config.ssl = {
-        ca: databaseConnectionOptions.sslCertificate,
-      };
+    this.pool = new pg.Pool(buildPoolConfig(databaseConnectionOptions));
+    // Pools connect lazily: check now, so an unreachable or misconfigured database stops the run before any test
+    // unit (exit code 2) instead of failing every database check.
+    try {
+      await this.pool.query("SELECT 1");
+    } catch (e) {
+      await this.disconnect();
+      throw new WitcherSetupError(connectionErrorMessage(e, databaseConnectionOptions), { cause: e });
     }
-    this.pool = new pg.Pool(config);
   }
 
+  async disconnect(): Promise<void> {
+    if (this.pool && !this.pool.ended) {
+      await this.pool.end();
+    }
+  }
+
+  // Identifiers come from test configs (and may contain variables from API responses), so they are always escaped.
   private prepareTableName(tableName: string, schemaName?: string): string {
     if (schemaName) {
-      return `"${schemaName}"."${tableName}"`;
+      return `${pg.escapeIdentifier(schemaName)}.${pg.escapeIdentifier(tableName)}`;
     }
-    return `"${tableName}"`;
-  }
-
-  private async getAllTables(): Promise<{ tableName: string; tableSchema: string }[]> {
-    if (!this.pool) throw new Error("Pool is not initialized");
-    if (this.tables) return Promise.resolve(this.tables);
-    const tablesResult = await this.pool.query(
-      `SELECT table_name, table_schema
-            FROM information_schema.tables 
-            where table_type='BASE TABLE' AND table_schema != 'pg_catalog' AND table_schema != 'information_schema';`,
-    );
-    const res = tablesResult.rows.map((table: any) => {
-      return {
-        tableName: table.table_name,
-        tableSchema: table.table_schema,
-      };
-    });
-
-    this.tables = res;
-    return res;
+    return pg.escapeIdentifier(tableName);
   }
 
   public async countRows(tableName: string, schemaName?: string): Promise<number> {
@@ -48,7 +70,8 @@ export default class Postgres implements DatabaseServiceInterface {
       `SELECT count(*) as "total" from ${this.prepareTableName(tableName, schemaName)};`,
     );
 
-    return result.rows[0].total;
+    // count(*) is a bigint, which node-pg returns as a string.
+    return Number(result.rows[0].total);
   }
 
   public async countRowsForAllTables(): Promise<{ tableName: string; schemaName?: string; count: number }[]> {
@@ -74,23 +97,23 @@ export default class Postgres implements DatabaseServiceInterface {
 
   public async getRowsByFilter(
     tableName: string,
-    filter?: { [key: string]: any },
+    filter?: { [key: string]: unknown },
     schemaName?: string,
-  ): Promise<any[]> {
+  ): Promise<Row[]> {
     if (!this.pool) throw new Error("Pool is not initialized");
     let query = `SELECT * from ${this.prepareTableName(tableName, schemaName)}`;
-    const params: any[] = [];
+    const params: unknown[] = [];
     if (filter) {
       Object.keys(filter).forEach((key, index) => {
         if (index == 0) {
-          query += ` WHERE "${key}" = $${index + 1}`;
+          query += ` WHERE ${pg.escapeIdentifier(key)} = $${index + 1}`;
         } else {
-          query += ` AND "${key}" = $${index + 1}`;
+          query += ` AND ${pg.escapeIdentifier(key)} = $${index + 1}`;
         }
         params.push(filter[key]);
       });
     }
-    const result = await this.pool.query(query, params);
+    const result = await this.pool.query<Row>(query, params);
     return result.rows;
   }
 }
