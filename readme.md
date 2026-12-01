@@ -123,7 +123,17 @@ A failed test unit does not stop the run. Witcher asks what to do next:
 - **Continue, and do not ask again**: run all remaining test units without a question.
 - **Stop the run**: show the report now. The report lists the test units that did not run.
 
-At the end of the run, the report lists all test units that failed. Thus you can find all failures in one run.
+At the end of the run, the report lists all test units that failed. Under each one, it shows why that test unit failed, for example:
+
+```text
+   ❌  Failed Tests:
+   - Create widget
+       Error: Create widget - Status Code Check Failed! (Expected: 201 | Got: 500)
+   - Get widget
+       Assertion Failed for "responseBody.name": Responded with null (null). Expecting "Widget" (string).
+```
+
+Thus you can find all failures, and their causes, in one run. You do not have to scroll up through the output.
 
 ## Use Configs Hosted on Joystick
 

@@ -320,7 +320,8 @@ export class TestFlowControllerService {
       dbAvailable: !!dbService,
     };
 
-    this.printReport(successfulTests, failedTests, skippedTests, status);
+    const failedWithDetails = this.outcomes.filter((outcome) => outcome.status === "failed");
+    this.printReport(successfulTests, failedWithDetails, skippedTests, status);
     console.log("\n   📋  Test Run Finished  📋");
 
     return failedTests.length == 0;
@@ -354,7 +355,7 @@ export class TestFlowControllerService {
   // Print a report of the test run.
   private printReport(
     successfulTests: string[],
-    failedTests: string[],
+    failedTests: Pick<TestOutcome, "name" | "failures">[],
     skippedTests: string[],
     status: { [key: string]: unknown } = {},
   ) {
@@ -388,8 +389,13 @@ export class TestFlowControllerService {
 
     if (failedTests.length > 0) {
       console.log("   ❌  Failed Tests:");
+      // Each with the reasons it failed (the same lines as in the JUnit/JSON report), so a CI log shows every
+      // failure in one place.
       for (const failedTest of failedTests) {
-        console.log(`   - ${failedTest}`);
+        console.log(`   - ${failedTest.name}`);
+        for (const line of failedTest.failures.flatMap((failure) => failure.split("\n"))) {
+          console.log(`       ${line}`);
+        }
       }
       console.log("   ------------------------------------");
     }

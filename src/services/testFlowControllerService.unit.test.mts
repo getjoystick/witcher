@@ -202,6 +202,34 @@ describe("stop on failure (B5)", () => {
     expect(text).toContain("- fails");
   });
 
+  it("shows why each test unit failed in the summary, under its name", async () => {
+    const wrongStatus = unit("wrong status", { validation: { statusCode: 201 } });
+    const { text } = await run([failing, unit("passes"), wrongStatus]);
+    const summary = text.slice(text.indexOf("Failed Tests:"));
+    expect(summary).toContain(
+      [
+        "   - fails",
+        '       Assertion Failed for "responseBody.name": Responded with n. Expecting response to equal x.',
+        "   - wrong status",
+        "       Error: wrong status - Status Code Check Failed! (Expected: 201 | Got: 200)",
+      ].join("\n"),
+    );
+  });
+
+  it("indents every line of a failure that spans several lines", async () => {
+    const { text } = await run([unit("uses unset", {}, "/json?x=${ captured }")], {
+      setup: { initialTestRunVariables: { root, captured: undefined as unknown as string } },
+    });
+    const details = text.slice(text.indexOf("   - uses unset\n") + "   - uses unset\n".length).split("\n");
+    const detailLines = details.slice(
+      0,
+      details.findIndex((line) => line.startsWith("   ---")),
+    );
+    expect(detailLines.length).toBeGreaterThan(0);
+    expect(detailLines.every((line) => line.startsWith("       "))).toBe(true);
+    expect(detailLines.join("\n")).toContain('Variable "captured" not found.');
+  });
+
   it("without stop on failure, runs every test (existing behaviour)", async () => {
     const { success, text } = await run(suite, { onFailure: "continue" });
     expect(success).toBe(false);
