@@ -5,6 +5,8 @@ import {
   DebugResponseOptionsSchema,
   EndpointDetailsSchema,
   PathToVariableMapSchema,
+  ResponseVariableSchema,
+  DbVariableSchema,
   RowCheckSchema,
   SecretsConfigSchema,
   SetupConfigSchema,
@@ -24,6 +26,8 @@ export type Assertion = Static<typeof AssertionSchema>;
 export type TableToCheck = Static<typeof TableToCheckSchema>;
 export type RowCheck = Static<typeof RowCheckSchema>;
 export type PathToVariableMap = Static<typeof PathToVariableMapSchema>;
+export type ResponseVariable = Static<typeof ResponseVariableSchema>;
+export type DbVariable = Static<typeof DbVariableSchema>;
 
 // COMMON
 

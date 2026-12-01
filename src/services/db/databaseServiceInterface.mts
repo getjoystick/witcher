@@ -1,14 +1,12 @@
 import { StandardizedDatabaseConnectionOptions } from "../../models/models.mjs";
+import { Filter } from "./filter.mjs";
 
 export default interface DatabaseServiceInterface {
   connect(databaseConnectionOptions: StandardizedDatabaseConnectionOptions): Promise<void>;
   // Closes all connections so the process can exit. Safe to call more than once, or before connect.
   disconnect(): Promise<void>;
-  countRows(tableName: string, schemaName?: string): Promise<number>;
-  getRowsByFilter(
-    tableName: string,
-    filter?: { [key: string]: unknown },
-    schemaName?: string,
-  ): Promise<Record<string, unknown>[]>;
+  // The number of rows, or of the rows that match the filter (see filter.mts).
+  countRows(tableName: string, schemaName?: string, filter?: Filter): Promise<number>;
+  getRowsByFilter(tableName: string, filter?: Filter, schemaName?: string): Promise<Record<string, unknown>[]>;
   countRowsForAllTables(): Promise<{ tableName: string; schemaName?: string; count: number }[]>;
 }

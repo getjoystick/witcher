@@ -3,6 +3,7 @@ import { connectionErrorMessage, tlsMode } from "./tls.mjs";
 import mysql from "mysql2/promise";
 import { StandardizedDatabaseConnectionOptions } from "../../models/models.mjs";
 import DatabaseServiceInterface from "./databaseServiceInterface.mjs";
+import { buildWhere, Filter } from "./filter.mjs";
 
 type Row = Record<string, unknown>;
 
@@ -56,9 +57,20 @@ export default class Mysql implements DatabaseServiceInterface {
     return mysql.escapeId(tableName);
   }
 
-  public async countRows(tableName: string, schemaName?: string): Promise<number> {
+  // Identifiers escaped, values as ? parameters (mysql2 escapes them).
+  private where(filter?: Filter) {
+    return buildWhere(
+      filter,
+      (name) => mysql.escapeId(name),
+      () => "?",
+    );
+  }
+
+  public async countRows(tableName: string, schemaName?: string, filter?: Filter): Promise<number> {
+    const { sql, params } = this.where(filter);
     const [rows] = await this.getPool().query<mysql.RowDataPacket[]>(
-      `SELECT count(*) AS total FROM ${this.prepareTableName(tableName, schemaName)}`,
+      `SELECT count(*) AS total FROM ${this.prepareTableName(tableName, schemaName)}${sql}`,
+      params,
     );
     return Number(rows[0].total);
   }
@@ -82,18 +94,12 @@ export default class Mysql implements DatabaseServiceInterface {
     return res;
   }
 
-  public async getRowsByFilter(
-    tableName: string,
-    filter?: { [key: string]: unknown },
-    schemaName?: string,
-  ): Promise<Row[]> {
-    let query = `SELECT * FROM ${this.prepareTableName(tableName, schemaName)}`;
-    const params: unknown[] = [];
-    Object.keys(filter ?? {}).forEach((key, index) => {
-      query += `${index === 0 ? " WHERE" : " AND"} ${mysql.escapeId(key)} = ?`;
-      params.push(filter?.[key]);
-    });
-    const [rows] = await this.getPool().query<mysql.RowDataPacket[]>(query, params);
+  public async getRowsByFilter(tableName: string, filter?: Filter, schemaName?: string): Promise<Row[]> {
+    const { sql, params } = this.where(filter);
+    const [rows] = await this.getPool().query<mysql.RowDataPacket[]>(
+      `SELECT * FROM ${this.prepareTableName(tableName, schemaName)}${sql}`,
+      params,
+    );
     return rows.map((row) => ({ ...row }));
   }
 }

@@ -1,0 +1,257 @@
+import http from "node:http";
+import util from "node:util";
+import { AddressInfo } from "node:net";
+import { jest } from "@jest/globals";
+import TestRunnerService from "./testRunnerService.mjs";
+import DatabaseServiceInterface from "./db/databaseServiceInterface.mjs";
+import { Filter } from "./db/filter.mjs";
+import { TestConfig } from "../models/models.mjs";
+import { startRecording, stopRecording } from "../output/testOutput.mjs";
+import { clearSecrets, installConsoleRedaction } from "../redaction.mjs";
+
+type Row = Record<string, unknown>;
+
+// /create answers { contentId: "abc" } with the request's ?name=; /fail answers 500.
+let server: http.Server;
+let root: string;
+const requestedUrls: string[] = [];
+
+beforeAll(async () => {
+  server = http.createServer((req, res) => {
+    requestedUrls.push(req.url ?? "");
+    res.statusCode = req.url?.startsWith("/fail") ? 500 : 200;
+    res.setHeader("Content-Type", "application/json");
+    res.end(JSON.stringify({ contentId: "abc" }));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  root = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+
+afterAll(async () => {
+  await new Promise((resolve) => server.close(resolve));
+});
+
+// Equality only: enough for these tests. Records each query.
+class FakeDb implements DatabaseServiceInterface {
+  public queries: { tableName: string; filter?: Filter; schemaName?: string }[] = [];
+  constructor(public tables: Record<string, Row[]>) {}
+  async connect(): Promise<void> {}
+  async disconnect(): Promise<void> {}
+  private select(tableName: string, filter?: Filter) {
+    return (this.tables[tableName] ?? []).filter((row) =>
+      Object.entries(filter ?? {}).every(([key, value]) => row[key] === value),
+    );
+  }
+  async countRows(tableName: string, _schemaName?: string, filter?: Filter): Promise<number> {
+    return this.select(tableName, filter).length;
+  }
+  async getRowsByFilter(tableName: string, filter?: Filter, schemaName?: string): Promise<Row[]> {
+    this.queries.push({ tableName, filter, schemaName });
+    return this.select(tableName, filter);
+  }
+  async countRowsForAllTables() {
+    return [];
+  }
+}
+
+let output: string[];
+beforeEach(() => {
+  output = [];
+  requestedUrls.length = 0;
+  for (const method of ["log", "info", "error"] as const) {
+    jest.spyOn(console, method).mockImplementation((...args: unknown[]) => void output.push(util.format(...args)));
+  }
+});
+afterEach(() => {
+  jest.restoreAllMocks();
+  clearSecrets();
+});
+
+const unit = (extra: Partial<TestConfig> = {}, path = "/create"): TestConfig => ({
+  name: "unit",
+  endpointDetails: { method: "POST", url: `${root}${path}` },
+  ...extra,
+});
+
+// Runs one test unit and returns whether it passed and the failures it recorded.
+const run = async (runner: TestRunnerService, config: TestConfig) => {
+  startRecording();
+  const passed = await runner.runTest(config);
+  return { passed, failures: stopRecording() };
+};
+
+const environments = () => new FakeDb({ Environments: [{ Id: 42, ContentId: "abc" }], ActionLogs: [] });
+
+describe("variablesToSet from the database", () => {
+  it("reads a value from the one matching row, keeping its type, after a response variable of the same test unit", async () => {
+    const db = environments();
+    const runner = new TestRunnerService(db);
+    const { passed } = await run(
+      runner,
+      unit({
+        variablesToSet: [
+          { variableName: "contentId", path: "responseBody.contentId" },
+          {
+            variableName: "envId",
+            source: "db",
+            tableName: "Environments",
+            queryFilter: { ContentId: "${ contentId }" },
+            column: "Id",
+          },
+        ],
+      }),
+    );
+    expect(passed).toBe(true);
+    expect(runner.testRunVariables.envId).toBe(42);
+    expect(db.queries).toEqual([{ tableName: "Environments", filter: { ContentId: "abc" }, schemaName: undefined }]);
+    expect(output).toContain("📌 'envId' SET AS: 42 (from table 'Environments')");
+  });
+
+  it("lets a later test unit filter a count by the captured id", async () => {
+    const db = environments();
+    const runner = new TestRunnerService(db, { envId: 42 } as unknown as Record<string, string>);
+    db.tables.ActionLogs.push({ EnvironmentId: 7 });
+    // The server "writes" a log for environment 42 and someone else writes one for 7, during the request.
+    const countRows = db.countRows.bind(db);
+    let calls = 0;
+    jest.spyOn(db, "countRows").mockImplementation(async (...args) => {
+      if (calls++ === 1) db.tables.ActionLogs.push({ EnvironmentId: 42 }, { EnvironmentId: 7 });
+      return countRows(...args);
+    });
+    const { passed } = await run(
+      runner,
+      unit({
+        validation: {
+          tablesToCheck: [
+            {
+              tableName: "ActionLogs",
+              countFilter: { EnvironmentId: "${ envId : number }" },
+              expectedRowCountChange: 1,
+            },
+          ],
+        },
+      }),
+    );
+    expect(passed).toBe(true);
+  });
+
+  it("uses the same random.hash in the request and in the capture filter", async () => {
+    const db = new FakeDb({ Widgets: [] });
+    jest.spyOn(db, "getRowsByFilter").mockImplementation(async (_table, filter) => [{ Id: 1, Name: filter?.Name }]);
+    const runner = new TestRunnerService(db);
+    await run(
+      runner,
+      unit({
+        endpointDetails: { method: "POST", url: `${root}/create?name=w-\${ random.hash }` },
+        variablesToSet: [
+          {
+            variableName: "name",
+            source: "db",
+            tableName: "Widgets",
+            queryFilter: { Name: "w-${ random.hash }" },
+            column: "Name",
+          },
+        ],
+      }),
+    );
+    expect(requestedUrls).toEqual([`/create?name=${runner.testRunVariables.name}`]);
+  });
+
+  it.each([
+    [
+      "no row",
+      { ContentId: "nope" },
+      "Id",
+      `Variable 'envId': no row in table 'Environments' matches filter '{"ContentId":"nope"}'.`,
+    ],
+    [
+      "several rows",
+      { Kind: "env" },
+      "Id",
+      `Variable 'envId': 2 rows in table 'Environments' match filter '{"Kind":"env"}'. The filter must match exactly one row.`,
+    ],
+    ["no such column", { ContentId: "abc" }, "Nope", "Variable 'envId': table 'Environments' has no column 'Nope'."],
+    [
+      "a null value",
+      { ContentId: "abc" },
+      "Parent",
+      "Variable 'envId': column 'Parent' is null in table 'Environments'.",
+    ],
+  ])("fails the test unit for %s", async (_case, queryFilter, column, message) => {
+    const db = new FakeDb({
+      Environments: [
+        { Id: 42, ContentId: "abc", Kind: "env", Parent: null },
+        { Id: 43, ContentId: "def", Kind: "env", Parent: null },
+      ],
+    });
+    const runner = new TestRunnerService(db);
+    const { passed, failures } = await run(
+      runner,
+      unit({
+        variablesToSet: [{ variableName: "envId", source: "db", tableName: "Environments", queryFilter, column }],
+      }),
+    );
+    expect(passed).toBe(false);
+    expect(failures).toEqual([`Error: unit - Variable Setting Failed! ${message}`]);
+    expect(runner.testRunVariables.envId).toBeUndefined();
+  });
+
+  it("fails the test unit when no database is configured", async () => {
+    const runner = new TestRunnerService(undefined);
+    const { passed, failures } = await run(
+      runner,
+      unit({
+        variablesToSet: [
+          { variableName: "envId", source: "db", tableName: "Environments", queryFilter: { Id: 1 }, column: "Id" },
+        ],
+      }),
+    );
+    expect(passed).toBe(false);
+    expect(failures).toEqual([
+      "Error: unit - Variable Setting Failed! Variable 'envId': reading a variable from the database needs databaseConnectionOptions in the setup config.",
+    ]);
+  });
+
+  it("does not read the database when the status code check fails", async () => {
+    const db = environments();
+    const runner = new TestRunnerService(db);
+    const { passed } = await run(
+      runner,
+      unit(
+        {
+          variablesToSet: [
+            { variableName: "envId", source: "db", tableName: "Environments", queryFilter: { Id: 42 }, column: "Id" },
+          ],
+        },
+        "/fail",
+      ),
+    );
+    expect(passed).toBe(false);
+    expect(db.queries).toEqual([]);
+  });
+
+  it("redacts a sensitive value", async () => {
+    const uninstall = installConsoleRedaction();
+    const db = new FakeDb({ Keys: [{ Id: 1, Secret: "db-secret-value-123456" }] });
+    const runner = new TestRunnerService(db);
+    await run(
+      runner,
+      unit({
+        variablesToSet: [
+          {
+            variableName: "key",
+            source: "db",
+            tableName: "Keys",
+            queryFilter: { Id: 1 },
+            column: "Secret",
+            sensitive: true,
+          },
+        ],
+      }),
+    );
+    expect(runner.testRunVariables.key).toBe("db-secret-value-123456");
+    expect(output.join("\n")).not.toContain("db-secret-value");
+    expect(output).toContain("📌 'key' SET AS: [redacted] (from table 'Keys')");
+    uninstall();
+  });
+});
