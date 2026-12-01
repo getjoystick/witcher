@@ -29,6 +29,14 @@ const elapsedMs = (started: number): number => Math.round((performance.now() - s
 
 export type RunOutcome = "passed" | "failed" | "error";
 
+// What a rerun of only the failed test units needs from the last run: which test units failed, and the variables
+// the run ended with (values captured by earlier test units, and the same testRunHash). The variables can hold
+// secrets, so they are kept here, never in the RunReport.
+export interface RerunState {
+  failed: { name: string; suite: string }[];
+  variables: TestRunVariables;
+}
+
 export interface TestExecutionResult {
   // "error": Witcher could not run the tests (exit code 2), as opposed to a test unit failing (exit code 1).
   outcome: RunOutcome;
@@ -52,6 +60,21 @@ export class TestFlowControllerService {
   // The test unit running now and the ones not started yet, for a report of a run that never finishes.
   private inFlight: { name: string; suite: string; started: number } | undefined;
   private notStarted: { name: string; suite: string }[] = [];
+  // The variables of the last run, and whether it failed (as opposed to passed, or could not run).
+  private lastVariables: TestRunVariables | undefined;
+  private lastOutcome: RunOutcome | undefined;
+
+  // What a rerun of the failed test units of the last run needs, or undefined if the last run had no failed test
+  // units (it passed, or it could not run).
+  public getRerunState(): RerunState | undefined {
+    if (this.lastOutcome !== "failed" || !this.lastVariables) {
+      return undefined;
+    }
+    const failed = this.outcomes
+      .filter((outcome) => outcome.status === "failed")
+      .map(({ name, suite }) => ({ name, suite }));
+    return { failed, variables: { ...this.lastVariables } };
+  }
 
   private buildReport(success: boolean, error: string | null, unfinished: TestOutcome[] = []): RunReport {
     return {
@@ -86,16 +109,19 @@ export class TestFlowControllerService {
     return this.buildReport(false, error, [...inFlight, ...notStarted]);
   }
 
-  public async runTests(): Promise<TestExecutionResult> {
+  // With a rerun state, runs only the test units that failed in that run (see getRerunState).
+  public async runTests(rerun?: RerunState): Promise<TestExecutionResult> {
     const startedAt = new Date();
     this.startedAt = startedAt;
     this.outcomes = [];
     this.inFlight = undefined;
     this.notStarted = [];
-    const finish = (outcome: RunOutcome, error: string | null = null): TestExecutionResult => ({
-      outcome,
-      report: this.buildReport(outcome === "passed", error),
-    });
+    this.lastVariables = undefined;
+    this.lastOutcome = undefined;
+    const finish = (outcome: RunOutcome, error: string | null = null): TestExecutionResult => {
+      this.lastOutcome = outcome;
+      return { outcome, report: this.buildReport(outcome === "passed", error) };
+    };
 
     this.displayOptions();
     // Load the config file.
@@ -120,7 +146,7 @@ export class TestFlowControllerService {
     }
 
     try {
-      return finish((await this.runTestLogic(testSetupConfigParsed)) ? "passed" : "failed");
+      return finish((await this.runTestLogic(testSetupConfigParsed, rerun)) ? "passed" : "failed");
     } catch (error) {
       // Ctrl+C at a prompt during the run is not a test error; let the CLI exit quietly.
       if (isPromptExit(error)) {
@@ -164,7 +190,7 @@ export class TestFlowControllerService {
     return result;
   }
 
-  private async runTestLogic(setupConfig: SetupConfigRaw): Promise<boolean> {
+  private async runTestLogic(setupConfig: SetupConfigRaw, rerun?: RerunState): Promise<boolean> {
     const secrets = this.secretsLoader ? await this.secretsLoader() : {};
     // Everything in the secrets file is a secret: keep it out of the output.
     // Every value of initialTestRunVariables (nested too), and the database user, password and certificate.
@@ -199,9 +225,13 @@ export class TestFlowControllerService {
     );
 
     const testUnitConfigs = await this.configLoader.loadTestUnitsConfigs(testUnitConfigsNoExtension);
-    const testSet = validateConfigsAndExtractTestSet(testUnitConfigs, initialVariables);
+    // The full set is validated, also for a rerun: a test unit may use variables that earlier test units set.
+    let testSet = validateConfigsAndExtractTestSet(testUnitConfigs, initialVariables);
     // The test units config each test unit came from, for reports (configs are flattened in order).
-    const suites = testUnitConfigs.flatMap((config, i) => config.testUnits.map(() => testUnitConfigsNoExtension[i]));
+    let suites = testUnitConfigs.flatMap((config, i) => config.testUnits.map(() => testUnitConfigsNoExtension[i]));
+    if (rerun) {
+      ({ testSet, suites } = selectFailedTestUnits(testSet, suites, rerun));
+    }
 
     // Check if setupConfig.databaseConnectionOptions is set, if so, connect to the database.
     let dbService: DatabaseServiceInterface | undefined = undefined;
@@ -221,7 +251,7 @@ export class TestFlowControllerService {
     }
 
     try {
-      return await this.runTestSet(testSet, suites, dbService, setupConfigEnrichedWithSecrets);
+      return await this.runTestSet(testSet, suites, dbService, setupConfigEnrichedWithSecrets, rerun?.variables);
     } finally {
       // Close DB connections so the process can exit as soon as the run ends (also after a failure).
       await dbService?.disconnect();
@@ -233,14 +263,23 @@ export class TestFlowControllerService {
     suites: string[],
     dbService: DatabaseServiceInterface | undefined,
     setupConfigEnrichedWithSecrets: SetupConfigRaw,
+    // For a rerun: the variables the last run ended with.
+    carriedVariables?: TestRunVariables,
   ): Promise<boolean> {
+    // The schema allows any JSON value; non-string values are used as they always were.
+    const initialTestRunVariables = setupConfigEnrichedWithSecrets?.initialTestRunVariables as
+      TestRunVariables | undefined;
     // Initialize a Test Runner with dbService and initialTestRunVariables
     const myTestRunner = new TestRunnerService(
       dbService,
-      // The schema allows any JSON value; non-string values are used as they always were.
-      setupConfigEnrichedWithSecrets?.initialTestRunVariables as TestRunVariables | undefined,
+      carriedVariables ? { ...initialTestRunVariables, ...carriedVariables } : initialTestRunVariables,
       setupConfigEnrichedWithSecrets?.testRunnerOptions,
     );
+    if (carriedVariables?.testRunHash !== undefined) {
+      // The same hash as the last run, so values built from it (content IDs, names) match what that run created.
+      myTestRunner.testRunVariables.testRunHash = carriedVariables.testRunHash;
+    }
+    this.lastVariables = myTestRunner.testRunVariables;
 
     const successfulTests: string[] = [];
     const failedTests: string[] = [];
@@ -400,4 +439,31 @@ export class TestFlowControllerService {
       console.log("   ------------------------------------");
     }
   }
+}
+
+// The test units of a rerun: those that failed in the last run (by name and test units config), in run order. A
+// failed test unit that is not in the configs now (renamed or removed) is reported and not run.
+function selectFailedTestUnits(
+  testSet: TestConfig[],
+  suites: string[],
+  rerun: RerunState,
+): { testSet: TestConfig[]; suites: string[] } {
+  const key = (name: string, suite: string) => JSON.stringify([name, suite]);
+  const available = new Set(testSet.map((test, i) => key(test.name, suites[i])));
+  for (const { name, suite } of rerun.failed) {
+    if (!available.has(key(name, suite))) {
+      console.log(`🟡  Test unit "${name}" (${suite}) is not in the configs any more. It is not rerun.`);
+    }
+  }
+  const wanted = new Set(rerun.failed.map(({ name, suite }) => key(name, suite)));
+  const selected = testSet.flatMap((test, i) => (wanted.has(key(test.name, suites[i])) ? [i] : []));
+  if (selected.length === 0) {
+    throw new WitcherSetupError("None of the failed test units are in the configs now. Nothing to rerun.");
+  }
+  const count = selected.length;
+  console.log(
+    `🔁  Rerunning ${count} failed test unit${count === 1 ? "" : "s"} from the last run, ` +
+      "with the variables that run ended with.",
+  );
+  return { testSet: selected.map((i) => testSet[i]), suites: selected.map((i) => suites[i]) };
 }

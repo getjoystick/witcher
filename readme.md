@@ -135,6 +135,18 @@ At the end of the run, the report lists all test units that failed. Under each o
 
 Thus you can find all failures, and their causes, in one run. You do not have to scroll up through the output.
 
+### Rerun Only the Failed Test Units
+
+After a run with failed test units, Witcher asks if you want to rerun. Select **Yes, only the N failed test units** to run only those test units. This is useful when you fix a test unit in its config and want to check the fix quickly.
+
+A rerun of the failed test units:
+
+- Loads the configs again, so it uses your changes.
+- Uses the variables that the last run ended with: for example, a token from a login test unit, and the same `testRunHash`. Thus a test unit can still use the values that earlier test units set.
+- Does not reset the data that the last run changed. For example, if a failed test unit moved a folder, the folder stays moved. Thus a test unit that changes data can fail for a different reason on a rerun. To start from a clean state, select **Yes, all test units**.
+
+If you rename a failed test unit, Witcher cannot find it, and does not rerun it. This option is available only when you run Witcher interactively.
+
 ## Use Configs Hosted on Joystick
 
 1. Run `npx witcher`.

@@ -17,10 +17,12 @@ let server: http.Server;
 let root: string;
 const openRequests = new Set<http.ServerResponse>();
 let requestCount = 0;
+const requestedUrls: string[] = [];
 
 beforeAll(async () => {
   server = http.createServer((req, res) => {
     requestCount++;
+    requestedUrls.push(req.url ?? "");
     if (req.url?.startsWith("/hang")) {
       openRequests.add(res);
       return;
@@ -679,5 +681,91 @@ describe("when a test unit fails and the policy is ask", () => {
     const { report } = await service.runTests();
     expect(report.tests.map((t) => t.status)).toEqual(["failed", "passed"]);
     expect(pauses).toHaveLength(1); // only after the passing test unit
+  });
+});
+
+// Rerun only the failed test units (interactive): with the variables the last run ended with, and the configs
+// loaded again, so a test unit fixed in its config can be checked without running the whole suite.
+describe("rerun only the failed test units", () => {
+  class MutableLoader implements ConfigLoader {
+    constructor(public units: TestConfig[]) {}
+    async loadAndValidateRootConfig() {
+      return { testUnitsConfigs: ["units"], initialTestRunVariables: { root } } as SetupConfigRaw;
+    }
+    async loadTestUnitsConfigs() {
+      return [{ testUnits: this.units } as TestUnitsConfigRaw];
+    }
+  }
+  const service = (loader: ConfigLoader) =>
+    new TestFlowControllerService(
+      loader,
+      undefined,
+      { [Option.Interactive]: false, [Option.OnFailure]: "continue" },
+      async () => true,
+    );
+  const login = unit("login", { variablesToSet: [{ variableName: "token", path: "responseBody.token" }] });
+  const usesToken = (assertion: string) =>
+    unit(
+      "uses token",
+      { validation: { assertions: [{ path: "responseBody.name", assertion }] } },
+      "/json?t=${ token }&h=${ testRunHash }",
+    );
+  const suite = () => [login, usesToken("value = 'x'"), unit("passes")];
+
+  it("runs only the failed test units, with the variables and testRunHash of the last run", async () => {
+    const first = service(new MutableLoader(suite()));
+    expect((await first.runTests()).outcome).toBe("failed");
+    const state = first.getRerunState();
+    expect(state?.failed).toEqual([{ name: "uses token", suite: "units" }]);
+    const firstUrl = requestedUrls[requestedUrls.length - 2];
+
+    const before = requestedUrls.length;
+    const { outcome, report } = await service(new MutableLoader(suite())).runTests(state);
+    expect(outcome).toBe("failed");
+    expect(requestedUrls.slice(before)).toEqual([firstUrl]);
+    expect(firstUrl).toContain("t=tok-abcdef-123456789012345");
+    expect(report.tests.map((t) => [t.name, t.status])).toEqual([["uses token", "failed"]]);
+  });
+
+  it("loads the configs again, so a fixed test unit passes and nothing is left to rerun", async () => {
+    const loader = new MutableLoader(suite());
+    const first = service(loader);
+    await first.runTests();
+    loader.units = [login, usesToken("value = 'n'"), unit("passes")];
+    const again = service(loader);
+    expect((await again.runTests(first.getRerunState())).outcome).toBe("passed");
+    expect(again.getRerunState()).toBeUndefined();
+    expect(output.join("\n")).toContain("Rerunning 1 failed test unit from the last run");
+  });
+
+  it("keeps the failures of a rerun for the next rerun", async () => {
+    const first = service(new MutableLoader(suite()));
+    await first.runTests();
+    const again = service(new MutableLoader(suite()));
+    await again.runTests(first.getRerunState());
+    expect(again.getRerunState()).toEqual(first.getRerunState());
+  });
+
+  it("is an error when none of the failed test units are in the configs any more", async () => {
+    const first = service(new MutableLoader(suite()));
+    await first.runTests();
+    const renamed = { ...usesToken("value = 'n'"), name: "renamed" };
+    const before = requestedUrls.length;
+    const { outcome } = await service(new MutableLoader([login, renamed])).runTests(first.getRerunState());
+    expect(outcome).toBe("error");
+    expect(requestedUrls.length).toBe(before);
+    expect(output.join("\n")).toContain('Test unit "uses token" (units) is not in the configs any more');
+    expect(output.join("\n")).toContain("None of the failed test units are in the configs");
+  });
+
+  it("offers no rerun after a run that passed or could not run", async () => {
+    const passed = service(new MutableLoader([unit("passes")]));
+    await passed.runTests();
+    expect(passed.getRerunState()).toBeUndefined();
+    const broken = service(
+      new MutableLoader([{ ...unit("typo"), validation: { statuscode: 1 } } as unknown as TestConfig]),
+    );
+    await broken.runTests();
+    expect(broken.getRerunState()).toBeUndefined();
   });
 });

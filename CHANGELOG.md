@@ -64,6 +64,7 @@ Some changes can turn a green suite red. That is on purpose: each new failure sh
 - The secrets file can contain `initialTestRunVariables`. Witcher merges them into the `initialTestRunVariables` of the setup config, key by key. Before, they replaced all of the `initialTestRunVariables` of the setup config.
 - For Joystick runs, Witcher can get the API key from the `WITCHER_API_KEY` environment variable, or from an environment that you saved in interactive mode (`--profile <name>`). Thus the key does not have to be on the command line, where shell history and process lists show it. `--apiKey` continues to work. Witcher ignores an empty value.
 - **A failed test unit no longer ends the run.** All test units run, and the report lists every failure, so you can see all failures in one run. Under each failed test unit, the report shows why it failed.
+- **Rerun only the failed test units** (interactive). After a run with failures, select "Yes, only the N failed test units". Witcher loads the configs again and runs only those test units, with the variables that the last run ended with (the same `testRunHash` too). The data that the last run changed is not reset.
   - Interactive mode asks what to do after each failure: skip it and continue (the default), continue without asking again, or stop the run. To run all test units without questions, turn off the option "Ask what to do when a test unit fails".
   - Non-interactive runs (CI) run all test units by default. To stop at the first failure, add `--stop-on-failure`.
 
