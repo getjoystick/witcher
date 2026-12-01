@@ -3,7 +3,8 @@ import mysql from "mysql2/promise";
 import Mysql from "./mysql.mjs";
 import { StandardizedDatabaseConnectionOptions } from "../../models/models.mjs";
 
-// Scoped row counts and the filter grammar on MySQL 8.4. Connection as in mysql.integration.test.mts.
+// Scoped row counts and the filter grammar on MySQL 8.4. Connection as in mysql.integration.test.mts, but in a
+// database of its own: Jest runs the suites in parallel, and mysql.integration.test.mts counts every table of dbname.
 const caPath = process.env.WITCHER_IT_MYSQL_TLS_CA;
 const ca = caPath ? fs.readFileSync(caPath).toString() : undefined;
 
@@ -11,8 +12,8 @@ const options: StandardizedDatabaseConnectionOptions & { port: number } = {
   dbms: "mysql",
   host: "localhost",
   port: Number(process.env.WITCHER_IT_MYSQL_PORT ?? 3306),
-  database: "dbname",
-  user: "user",
+  database: "witcher_filters",
+  user: "root",
   password: "password",
   ...(ca ? { sslCertificate: ca } : {}),
 };
@@ -22,17 +23,18 @@ describe("Mysql filters", () => {
   let admin: mysql.Connection;
 
   beforeAll(async () => {
-    const { host, port, database, password } = options;
+    const { host, port, password } = options;
     admin = await mysql.createConnection({
       host,
       port,
-      database,
       password,
       user: "root",
       multipleStatements: true,
       ...(ca ? { ssl: { ca } } : {}),
     });
     await admin.query(`
+      CREATE DATABASE IF NOT EXISTS witcher_filters;
+      USE witcher_filters;
       DROP TABLE IF EXISTS filter_logs;
       CREATE TABLE filter_logs (id BIGINT PRIMARY KEY, env_id BIGINT, name VARCHAR(64), parent BIGINT);
       INSERT INTO filter_logs VALUES
@@ -46,7 +48,7 @@ describe("Mysql filters", () => {
   });
 
   afterAll(async () => {
-    await admin.query("DROP TABLE IF EXISTS filter_logs");
+    await admin.query("DROP DATABASE IF EXISTS witcher_filters");
     await admin.end();
     await dbService.disconnect();
   });
@@ -57,7 +59,8 @@ describe("Mysql filters", () => {
   test("countRows with and without a filter", async () => {
     expect(await dbService.countRows("filter_logs")).toBe(4);
     expect(await dbService.countRows("filter_logs", undefined, { env_id: 42 })).toBe(2);
-    expect(await dbService.countRows("filter_logs", "dbname", { env_id: 42, name: { like: "%abc123%" } })).toBe(2);
+    expect(await dbService.countRows("filter_logs", undefined, { env_id: 42, name: { like: "%abc123%" } })).toBe(2);
+    expect(await dbService.countRows("filter_logs", "witcher_filters", { env_id: 7 })).toBe(2);
   });
 
   test("a string and a number select the same rows on a bigint column", async () => {

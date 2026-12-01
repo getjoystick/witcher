@@ -481,6 +481,35 @@ To set a variable from an API response, use the `variablesToSet` array, as in th
 }
 ```
 
+### Set Variables from the Database
+
+An API often returns a content ID, but other tables use the numeric database ID as a foreign key. To read a value from a database row, add `"source": "db"` to a `variablesToSet` entry. A database must be set in the setup config.
+
+```jsonc
+{
+  "variablesToSet": [
+    {
+      "path": "responseBody.contentId",
+      "variableName": "contentId"
+    },
+    {
+      "variableName": "envId",
+      "source": "db", // Read the value from the database, not from the response.
+      "tableName": "Environments",
+      "schemaName": "public", // OPTIONAL
+      "queryFilter": { "ContentId": "${ contentId }" }, // Must match exactly one row. See "Filters" below.
+      "column": "Id" // The column to read.
+    }
+  ]
+}
+```
+
+- Witcher reads the value after the request, and only if the status code check passes.
+- The filter must match exactly one row, and the value must not be `null`. If not, the test unit fails, and the message tells you why.
+- The value keeps its database type. A `bigint` is a number, so `"${ envId : number }"` works.
+- Witcher sets the entries in list order. An entry can use a variable that an earlier entry of the same test unit sets. In the example, the second entry uses `contentId` from the response.
+- `"sensitive": true` also works here.
+
 ### Use Variables
 
 - To use a variable that you set before, write `${ myVar }` anywhere in the test unit.
@@ -542,7 +571,7 @@ WITCHER_VAR_CMS_API_KEY="$CMS_API_KEY" npx witcher local ./testSetup.json
 ### With Database Checking
 
 - Use testSetup.json and testUnits.json as a reference for your endpoints and database.
-- Row count change: Witcher counts the rows in the tables that you specify, before and after the test unit. Then it compares the difference with the value that you expect.
+- Row count change: Witcher counts the rows in the tables that you specify, before and after the test unit. Then it compares the difference with the value that you expect. To count only the rows that your test unit is about, add a `countFilter`. See "Scoped Row Counts" below.
 - Column values: Witcher can check the value in any column, with a query filter.
 - No unexpected changes: Witcher can check that the row counts of all other tables do not change (`tablesHaveNoUnexpectedRowCountChanges`). On MySQL, this check covers only the connected database.
 - Supported databases: PostgreSQL and MySQL. Tested with PostgreSQL 17 and MySQL 8.4 LTS.
@@ -555,6 +584,63 @@ WITCHER_VAR_CMS_API_KEY="$CMS_API_KEY" npx witcher local ./testSetup.json
   - `"sslCertificatePath"`, for example to the server's own `ca.pem`.
 
   For MySQL, Witcher verifies the certificate chain, but not the hostname.
+
+### Scoped Row Counts
+
+Without a filter, Witcher counts all rows of the table. If a different process writes to the table during the request, the count is incorrect and the test unit fails. Such a process can be another Witcher run, a person in the CMS, or a background job. Thus suites with whole-table counts must run one at a time, on a quiet server.
+
+Add a `countFilter` to count only the rows that match it, before and after the request:
+
+```jsonc
+{
+  "validation": {
+    "tablesToCheck": [
+      {
+        "tableName": "ActionLogs",
+        "countFilter": { "EnvironmentId": "${ envId : number }" }, // Count only the logs of this environment.
+        "expectedRowCountChange": 1
+      }
+    ]
+  }
+}
+```
+
+- `countFilter` needs `expectedRowCountChange`.
+- You can put the same table in `tablesToCheck` two times, with different filters.
+- Without `countFilter`, the count is the whole table, as before.
+
+**Filter on something that only your test unit has.** A filter isolates your test unit only if no other process can add rows that match it. These are good filters:
+
+- The ID of something that this run made, for example the ID of an environment (see "Set Variables from the Database").
+- A name that contains `${ testRunHash }`: `{ "Name": { "like": "%${ testRunHash }%" } }`.
+
+A time filter (`"CreatedAt": { ">=": "..." }`) or "ID greater than the last ID" does not isolate your test unit. Rows that other processes add also match.
+
+The filter uses only the variables that are set before the test unit starts. If the test unit makes the row, filter on a value that you know before the request, for example a name from the request body.
+
+#### Filters
+
+`countFilter`, `rowChecks[].queryFilter` and database variables use the same filters. Each key is a column name. Each value is a condition. All conditions must be true.
+
+| Condition                           | Rows that match                                   |
+| ----------------------------------- | ------------------------------------------------- |
+| `"abc"`, `42` or `true`             | The column is equal to the value.                 |
+| `null`                              | The column is `NULL`.                             |
+| `{ "!=": "abc" }`                   | The column is not equal to the value.             |
+| `{ "!=": null }`                    | The column is not `NULL`.                         |
+| `{ ">": 5 }`, `">="`, `"<"`, `"<="` | The comparison is true. Use a number or a string. |
+| `{ "like": "AutoTest-%" }`          | The column matches the SQL `LIKE` pattern.        |
+| `{ ">=": 10, "<": 20 }`             | All the operators in the object are true.         |
+
+- Witcher always sends values as query parameters. A value cannot change the query.
+- Witcher does not convert values. The database converts them to the column type. On an integer column, `"42"` and `42` find the same rows.
+- On MySQL, do not compare a text column with a number. MySQL converts the text to a number, so `"Name": 0` matches all names that do not start with a digit. Use a string.
+- `like`: `%` matches any text, and `_` matches one character. PostgreSQL compares upper and lower case as different. MySQL usually does not (this depends on the collation).
+- Values that are read back from the database keep strict types in assertions, as before.
+
+#### Scoped Counts with tablesHaveNoUnexpectedRowCountChanges
+
+You can use `tablesHaveNoUnexpectedRowCountChanges` together with `countFilter`. A table in `tablesToCheck` uses only its own check. All other tables use whole-table counts. Thus `tablesHaveNoUnexpectedRowCountChanges` still fails when a different process writes to one of them. Do not use it in suites that run at the same time as other writers.
 
 ### Without Database Checking
 
@@ -589,10 +675,14 @@ To validate, add a `"validation"` object to the test unit. See the examples belo
       {
         "tableName": "MyTableName",
         "expectedRowCountChange": 1, // Witcher counts the rows before and after the test unit, and compares the difference.
+        // OPTIONAL: countFilter. Count only the rows that match. If not set, Witcher counts the whole table. See "Scoped Row Counts".
+        "countFilter": {
+          "widgetSlug": { "like": "witcher-widget-%${ testRunHash }%" }
+        },
         // OPTIONAL: rowChecks
         "rowChecks": [
           {
-            // OPTIONAL: queryFilter. If not set, the checks apply to all rows of the table.
+            // OPTIONAL: queryFilter. If not set, the checks apply to all rows of the table. Operators work here too. See "Filters".
             "queryFilter": {
               "widgetSlug": "witcher-widget-${ random.hash }" // The WHERE clause of a query, for example: SELECT * from "MyTableName" WHERE "widgetSlug" = 'witcher-widget-${ random.hash }'
             },
@@ -613,7 +703,8 @@ To validate, add a `"validation"` object to the test unit. See the examples belo
 
     // OPTIONAL: "tablesHaveNoUnexpectedRowCountChanges"
     // Witcher checks all database tables that are not in tablesToCheck. The row count of each table must not change during the API call.
-    // The tables in "tablesToCheck" use their expectedRowCountChange.
+    // The tables in "tablesToCheck" use their expectedRowCountChange (and countFilter, if set).
+    // This check is not safe when other processes write to the database at the same time.
     // If you have 12 tables, Witcher makes 12 database calls before the API call, and 12 calls after it.
     "tablesHaveNoUnexpectedRowCountChanges": true,
 
