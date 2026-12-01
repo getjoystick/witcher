@@ -26,7 +26,7 @@ Gate after each task: `npx tsc --noEmit` and `npm run test:unit`. Integration te
 
 ## Task 5: DB capture and late variable substitution
 
-- Test (`testRunnerService.unit.test.mts` and a new `helpers.capture.unit.test.mts`): exactly one row sets the variable with the driver type. No row, several rows, a missing column, a null value and no database each fail with the message from the spec. `sensitive` redacts. An entry can use a variable that an earlier entry set. `random.hash` is the same in the entries as in the request. The validator accepts a later entry that uses an earlier entry's variable, and rejects the reverse order.
+- Test (a new `testRunnerService.dbCapture.unit.test.mts`, against a local HTTP server and a fake database, and `testConfig.unit.test.mts`): exactly one row sets the variable with the driver type. No row, several rows, a missing column, a null value and no database each fail with the message from the spec. `sensitive` redacts. An entry can use a variable that an earlier entry set. `random.hash` is the same in the entries as in the request. The validator accepts a later entry that uses an earlier entry's variable, and rejects the reverse order.
 - Code: `replaceVariables(node, variables, predefined?)` (generic). `setTestRunVariables` handles both sources. `validateConfigsAndExtractTestSet` checks the `variablesToSet` entries in order.
 
 ## Task 6: E2E config, docs

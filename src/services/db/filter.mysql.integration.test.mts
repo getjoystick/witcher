@@ -84,6 +84,8 @@ describe("Mysql filters", () => {
     [{ id: { ">": 1, "<": 4 } }, [2, 3]],
     [{ parent: null }, [1, 3]],
     [{ parent: { "!=": null } }, [2, 4]],
+    // As in SQL, != does not match NULL: rows 1 and 3 have no parent.
+    [{ parent: { "!=": 1 } }, [4]],
     // LIKE follows the collation: case-insensitive with the default utf8mb4_0900_ai_ci.
     [{ name: { like: "AutoTest-%" } }, [1, 2, 4]],
     [{ name: { like: "%abc123%" } }, [1, 2]],

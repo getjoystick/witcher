@@ -44,14 +44,14 @@ A count is safe from concurrent writers only if no other writer can create rows 
 
 `countFilter`, `rowChecks[].queryFilter` and the DB capture's `queryFilter` use one grammar. Each key is a column name. Each value is a condition. All conditions must be true (`AND`).
 
-| Condition                           | SQL                                                |
-| ----------------------------------- | -------------------------------------------------- |
-| `"abc"`, `42`, `true`               | `"col" = $n`                                       |
-| `null`                              | `"col" IS NULL`                                    |
-| `{ "!=": v }`                       | `"col" <> $n` (`v` is a string, number or boolean) |
-| `{ "!=": null }`                    | `"col" IS NOT NULL`                                |
-| `{ ">": v }`, `">="`, `"<"`, `"<="` | `"col" > $n` (`v` is a string or number)           |
-| `{ "like": "AutoTest-%abc%" }`      | `"col" LIKE $n` (`v` is a string)                  |
+| Condition                           | SQL                                                                                     |
+| ----------------------------------- | --------------------------------------------------------------------------------------- |
+| `"abc"`, `42`, `true`               | `"col" = $n`                                                                            |
+| `null`                              | `"col" IS NULL`                                                                         |
+| `{ "!=": v }`                       | `"col" <> $n` (`v` is a string, number or boolean; as in SQL, `NULL` rows do not match) |
+| `{ "!=": null }`                    | `"col" IS NOT NULL`                                                                     |
+| `{ ">": v }`, `">="`, `"<"`, `"<="` | `"col" > $n` (`v` is a string or number)                                                |
+| `{ "like": "AutoTest-%abc%" }`      | `"col" LIKE $n` (`v` is a string)                                                       |
 
 - An operator object has one or more operators, which are joined with `AND`: `{ ">=": 10, "<": 20 }`.
 - Column names are escaped as identifiers (`pg.escapeIdentifier`, `mysql.escapeId`). Values are always bound parameters. The SQL operator comes from a fixed map (own-property lookup), never from config text.
@@ -124,7 +124,7 @@ Unfiltered counts print exactly as in 0.4.
 - `variablesToSet` entries without `source` are response entries, as in 0.4.
 - Changed (in the CHANGELOG):
   - `queryFilter` values must be a string, number, boolean, `null` or an operator object. Arrays and other objects now fail validation. On MySQL they never worked. On PostgreSQL they were compared as JSON or array text.
-  - `null` in `queryFilter` now means `IS NULL`. Before, it was `= NULL`, which never matches, so a check with it always failed.
+  - `null` in `queryFilter` now means `IS NULL`. Before, it was `= NULL`, which matches no rows. A row check that expected rows failed. A row check with `rowCountAssertion: "value = 0"` passed without checking anything, and can now fail (green to red, on purpose).
   - A listed table now gets its own before count also with `tablesHaveNoUnexpectedRowCountChanges`, and a table listed twice gets two counts. Results change only where the 0.4 result was wrong.
 
 ## Alternatives rejected
@@ -146,4 +146,6 @@ Unfiltered counts print exactly as in 0.4.
 4. `variablesToSet` entries are replaced late and in order, so an entry can use a variable set by an earlier entry of the same test unit.
 5. `tablesHaveNoUnexpectedRowCountChanges` with scoped checks is allowed. Unlisted tables stay whole-table, and listed tables are still matched by table name only (not schema), as in 0.4.
 6. `LIKE` case sensitivity follows the database. Witcher does not normalise it.
-7. The release is a minor version (0.5.0) with a "Changed" section, not "Breaking". The changed behaviours only affect checks that could never pass or never worked.
+7. The release is a minor version (0.5.0) with a "Changed" section, not "Breaking". The changed behaviours affect checks that never worked, plus one green-to-red case: a `null` filter with `rowCountAssertion: "value = 0"`, which passed without checking anything.
+8. `!=` follows SQL: `{ "!=": "abc" }` does not match rows where the column is `NULL`. Witcher does not add `OR col IS NULL`.
+9. **A test unit cannot scope a count by the id of a row that it creates itself.** `countFilter` and `rowChecks[].queryFilter` are replaced before the request, and the validator rejects a variable that the same test unit sets. So "create an environment and expect +1 `ActionLogs` row for it" needs a column with a value that is known before the request (a name with `${ testRunHash }`, a value from the request body), or a whole-table count. This can limit how many of the 234 dev1 checks can be scoped. Possible follow-up, not built: replace `rowChecks` variables after `variablesToSet`, because row checks run only after the request. A count cannot do that, because its before count needs the filter before the request.

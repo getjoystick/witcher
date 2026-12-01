@@ -622,15 +622,15 @@ The filter uses only the variables that are set before the test unit starts. If 
 
 `countFilter`, `rowChecks[].queryFilter` and database variables use the same filters. Each key is a column name. Each value is a condition. All conditions must be true.
 
-| Condition                           | Rows that match                                   |
-| ----------------------------------- | ------------------------------------------------- |
-| `"abc"`, `42` or `true`             | The column is equal to the value.                 |
-| `null`                              | The column is `NULL`.                             |
-| `{ "!=": "abc" }`                   | The column is not equal to the value.             |
-| `{ "!=": null }`                    | The column is not `NULL`.                         |
-| `{ ">": 5 }`, `">="`, `"<"`, `"<="` | The comparison is true. Use a number or a string. |
-| `{ "like": "AutoTest-%" }`          | The column matches the SQL `LIKE` pattern.        |
-| `{ ">=": 10, "<": 20 }`             | All the operators in the object are true.         |
+| Condition                           | Rows that match                                       |
+| ----------------------------------- | ----------------------------------------------------- |
+| `"abc"`, `42` or `true`             | The column is equal to the value.                     |
+| `null`                              | The column is `NULL`.                                 |
+| `{ "!=": "abc" }`                   | The column is not equal to the value, and not `NULL`. |
+| `{ "!=": null }`                    | The column is not `NULL`.                             |
+| `{ ">": 5 }`, `">="`, `"<"`, `"<="` | The comparison is true. Use a number or a string.     |
+| `{ "like": "AutoTest-%" }`          | The column matches the SQL `LIKE` pattern.            |
+| `{ ">=": 10, "<": 20 }`             | All the operators in the object are true.             |
 
 - Witcher always sends values as query parameters. A value cannot change the query.
 - Witcher does not convert values. The database converts them to the column type. On an integer column, `"42"` and `42` find the same rows.
