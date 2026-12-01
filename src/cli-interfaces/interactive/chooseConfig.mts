@@ -209,27 +209,26 @@ async function promptJoystickConfig(): Promise<{ environment: JoystickEnvironmen
 }
 
 async function promptOptions(): Promise<Options> {
-  const choices = [
-    {
-      name: "Interactive",
-      value: Option.Interactive,
-      checked: false,
-    },
-    {
-      name: "Stop on Failure",
-      value: Option.StopOnFailure,
-      checked: true,
-    },
-  ];
   const selectedOptions = await checkbox({
     message: "Set Options:",
-    choices,
+    choices: [
+      {
+        name: "Interactive (pause after each test unit)",
+        value: Option.Interactive,
+        checked: false,
+      },
+      {
+        name: "Ask what to do when a test unit fails (if off, run all test units)",
+        value: Option.OnFailure,
+        checked: true,
+      },
+    ],
   });
 
-  return choices.reduce((acc, choice) => {
-    acc[choice.value] = selectedOptions.includes(choice.value);
-    return acc;
-  }, {} as Options);
+  return {
+    [Option.Interactive]: selectedOptions.includes(Option.Interactive),
+    [Option.OnFailure]: selectedOptions.includes(Option.OnFailure) ? "ask" : "continue",
+  };
 }
 
 async function promptSecrets(): Promise<SecretConfigLoader> {

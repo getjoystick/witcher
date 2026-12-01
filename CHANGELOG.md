@@ -17,8 +17,9 @@ Some changes can turn a green suite red. That is on purpose: each new failure sh
 2. In CI, read exit code `1` as "a test unit failed" and exit code `2` as "Witcher could not run the tests".
 3. Run your suites once and read the new failures. Assertions that passed without checking anything, and typos in configs, now fail with a message.
 4. If your database is on a different host and has no TLS, set `"ssl": false` in `databaseConnectionOptions`. If you use MySQL 8, set `ssl: true` or `sslCertificatePath`, also for a local database.
-5. If an endpoint takes more than 30 seconds, set `testRunnerOptions.requestTimeoutMs` or `endpointDetails.timeoutMs`.
-6. Optional, but a good idea: move API keys out of your configs. Put them in `WITCHER_VAR_*` environment variables (`${ env.WITCHER_VAR_NAME }`) or in the secrets file. Put the Joystick API key in `WITCHER_API_KEY`.
+5. If your CI must stop at the first failure, add `--stop-on-failure`. By default, all test units now run.
+6. If an endpoint takes more than 30 seconds, set `testRunnerOptions.requestTimeoutMs` or `endpointDetails.timeoutMs`.
+7. Optional, but a good idea: move API keys out of your configs. Put them in `WITCHER_VAR_*` environment variables (`${ env.WITCHER_VAR_NAME }`) or in the secrets file. Put the Joystick API key in `WITCHER_API_KEY`.
 
 ### Breaking
 
@@ -39,6 +40,7 @@ Some changes can turn a green suite red. That is on purpose: each new failure sh
   - `length` fails on a value that has no length (an object, a number or `null`).
   - `typeof object` does not match arrays or `null`. Use `typeof array` or `typeof null`. `typeof null` now works. Before, it could never pass.
   - `tablesToCheck[].rowChecks` now run also when the table has no `expectedRowCountChange`. Before, Witcher skipped them and showed no output.
+- **Non-interactive runs (CI) no longer stop at the first failure.** All test units run, and the report lists every failure. The exit code is 1 if one or more test units failed. To stop at the first failure, as before, add `--stop-on-failure`. Test units that use a variable from a failed test unit can also fail.
 - **Unknown keys in a test units config now fail validation.** The message gives the key, for example `/testUnits/0/validation must NOT have additional properties: "statuscode"`. Before, Witcher ignored a typo in `endpointDetails`, `validation`, `tablesToCheck` or `variablesToSet`, so the check did not run. The README examples used `expectedDelta`, which Witcher never read. Use `expectedRowCountChange`.
 - **Unknown keys in the secrets file now fail validation.** The message gives the key, for example `Secrets config validation failed: must NOT have additional properties: "databaseConnectionOption"`. Before, Witcher accepted all keys, so a typo in `databaseConnectionOptions` turned off database checks without a message. The permitted keys are `databaseConnectionOptions`, `initialTestRunVariables` and `$schema`.
 - **`validation.statusCode` must be a valid status code.** Use a code (100–599), or a list of codes, `"NNN-NNN"` ranges and status classes:
@@ -61,7 +63,9 @@ Some changes can turn a green suite red. That is on purpose: each new failure sh
   - If a variable is missing or empty, the run fails before Witcher sends a request.
 - The secrets file can contain `initialTestRunVariables`. Witcher merges them into the `initialTestRunVariables` of the setup config, key by key. Before, they replaced all of the `initialTestRunVariables` of the setup config.
 - For Joystick runs, Witcher can get the API key from the `WITCHER_API_KEY` environment variable, or from an environment that you saved in interactive mode (`--profile <name>`). Thus the key does not have to be on the command line, where shell history and process lists show it. `--apiKey` continues to work. Witcher ignores an empty value.
-- `--continue-on-failure` for non-interactive runs: Witcher runs all test units, also after one fails. By default, the run stops at the first failure.
+- **A failed test unit no longer ends the run.** All test units run, and the report lists every failure, so you can see all failures in one run.
+  - Interactive mode asks what to do after each failure: skip it and continue (the default), continue without asking again, or stop the run. To run all test units without questions, turn off the option "Ask what to do when a test unit fails".
+  - Non-interactive runs (CI) run all test units by default. To stop at the first failure, add `--stop-on-failure`.
 
 ### Fixed
 

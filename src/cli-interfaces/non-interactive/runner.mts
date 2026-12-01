@@ -21,7 +21,7 @@ let reportOptions: ReportOptions | undefined;
 
 type RunArgs = {
   secret?: string;
-  continueOnFailure: boolean;
+  stopOnFailure: boolean;
   reporter?: string;
   output?: string;
   color: boolean;
@@ -59,7 +59,7 @@ async function runTests(makeConfigLoader: () => ConfigLoader, args: RunArgs) {
 
   const options = {
     [Option.Interactive]: false,
-    [Option.StopOnFailure]: !args.continueOnFailure,
+    [Option.OnFailure]: args.stopOnFailure ? ("stop" as const) : ("continue" as const),
   };
   const secretPath = args.secret;
   const secretsLoader = secretPath !== void 0 ? () => loadAndValidateSecret(secretPath) : undefined;
@@ -104,10 +104,11 @@ export function runNonInteractiveApp() {
   });
 
   yargs(hideBin(process.argv))
-    .option("continue-on-failure", {
+    .option("stop-on-failure", {
       type: "boolean",
       default: false,
-      description: "Run every test unit even after one fails (by default the run stops at the first failure)",
+      description:
+        "Stop the run at the first test unit that fails (by default, all test units run and the report lists every failure)",
     })
     .option("reporter", {
       type: "string",

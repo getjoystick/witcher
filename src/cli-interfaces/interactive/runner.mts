@@ -2,6 +2,7 @@ import { TestRunConfig, promptTestRunConfig } from "./chooseConfig.mjs";
 import { select } from "@inquirer/prompts";
 import { TestFlowControllerService } from "../../services/testFlowControllerService.mjs";
 import { isPromptExit } from "../../helpers.mjs";
+import { FailureChoice } from "../../models/options.mjs";
 
 export async function runInteractiveApp() {
   let testRunConfig: TestRunConfig | undefined;
@@ -46,6 +47,7 @@ export async function runInteractiveApp() {
       secretLoader,
       options,
       promptUserToContinue,
+      promptOnFailure,
     );
 
     try {
@@ -61,6 +63,26 @@ export async function runInteractiveApp() {
 
     // eslint-disable-next-line no-constant-condition
   } while (true);
+}
+
+// Asks what to do after a test unit fails. "Skip" is first, so Enter continues the run.
+async function promptOnFailure(testName: string): Promise<FailureChoice> {
+  return select<FailureChoice>({
+    message: `Test unit "${testName}" failed. What next?`,
+    choices: [
+      {
+        name: "Skip it and continue",
+        value: "skip",
+        description: "Run the next test units. Ask again at the next failure.",
+      },
+      {
+        name: "Continue, and do not ask again",
+        value: "continue-all",
+        description: "Run all remaining test units without asking.",
+      },
+      { name: "Stop the run", value: "stop", description: "Show the report now." },
+    ],
+  });
 }
 
 // Prompts user to select whether to continue the test run or not.

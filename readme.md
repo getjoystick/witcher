@@ -109,18 +109,28 @@ Start from the templates `./tests/configs/testSetup.json` and `./tests/configs/t
 
 1. Run `npx witcher`.
 2. Set the options:
-   - `Interactive`: run the test units one at a time.
-   - `Stop on Failure`: stop the run at the first failure.
+   - `Interactive`: pause after each test unit.
+   - `Ask what to do when a test unit fails` (on by default): see [When a Test Unit Fails](#when-a-test-unit-fails). If you turn it off, all test units run.
 3. For the data source, choose `File on your computer`.
 4. Select a file in the current working directory.
 5. Optional: select a secrets file for the database connection from the `./secrets` folder.
+
+## When a Test Unit Fails
+
+A failed test unit does not stop the run. Witcher asks what to do next:
+
+- **Skip it and continue** (the default, so you can press Enter): run the next test units, and ask again at the next failure.
+- **Continue, and do not ask again**: run all remaining test units without a question.
+- **Stop the run**: show the report now. The report lists the test units that did not run.
+
+At the end of the run, the report lists all test units that failed. Thus you can find all failures in one run.
 
 ## Use Configs Hosted on Joystick
 
 1. Run `npx witcher`.
 2. Set the options:
-   - `Interactive`: run the test units one at a time.
-   - `Stop on Failure`: stop the run at the first failure.
+   - `Interactive`: pause after each test unit.
+   - `Ask what to do when a test unit fails` (on by default): see [When a Test Unit Fails](#when-a-test-unit-fails). If you turn it off, all test units run.
 3. For the data source, choose `Joystick`.
 4. If this is your first time, type a name for the environment and its API key. The API key is in the environment settings on Joystick.
 5. Paste the Content ID of the setup config from the first-time setup.
@@ -148,8 +158,8 @@ A typical command for a local config:
 ```bash
 npx witcher local ./testWebServerSetup.json --secret ./path/to/secret.json
 
-# Run every test unit even after one fails (by default the run stops at the first failure):
-npx witcher local ./testWebServerSetup.json --continue-on-failure
+# Stop at the first test unit that fails (by default, all test units run and the report lists every failure):
+npx witcher local ./testWebServerSetup.json --stop-on-failure
 ```
 
 For a config hosted on Joystick, put the API key in the `WITCHER_API_KEY` environment variable (for example, from a CI secret):

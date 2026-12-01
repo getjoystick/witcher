@@ -9,7 +9,7 @@ import { jest } from "@jest/globals";
 import { TestFlowControllerService } from "./testFlowControllerService.mjs";
 import { ConfigLoader } from "./config/loaderInterface.mjs";
 import { SecretsConfigRaw, SetupConfigRaw, TestConfig, TestUnitsConfigRaw } from "../models/models.mjs";
-import { Option } from "../models/options.mjs";
+import { FailureChoice, FailurePolicy, Option } from "../models/options.mjs";
 import { clearSecrets, installConsoleRedaction } from "../redaction.mjs";
 
 // A local API for the test units: /json answers, /hang never answers.
@@ -82,10 +82,16 @@ afterEach(() => jest.restoreAllMocks());
 const run = async (
   testUnits: TestConfig[],
   {
-    stopOnFailure = false,
+    onFailure = "continue",
+    promptOnFailure,
     setup = {},
     secrets,
-  }: { stopOnFailure?: boolean; setup?: Partial<SetupConfigRaw>; secrets?: SecretsConfigRaw } = {},
+  }: {
+    onFailure?: FailurePolicy;
+    promptOnFailure?: (testName: string) => Promise<FailureChoice>;
+    setup?: Partial<SetupConfigRaw>;
+    secrets?: SecretsConfigRaw;
+  } = {},
 ) => {
   const loader = new FakeLoader({ testUnitsConfigs: ["units"], initialTestRunVariables: { root }, ...setup }, {
     testUnits,
@@ -93,8 +99,9 @@ const run = async (
   const service = new TestFlowControllerService(
     loader,
     secrets ? async () => secrets : undefined,
-    { [Option.Interactive]: false, [Option.StopOnFailure]: stopOnFailure },
+    { [Option.Interactive]: false, [Option.OnFailure]: onFailure },
     async () => true,
+    promptOnFailure,
   );
   const result = await service.runTests();
   return {
@@ -183,7 +190,7 @@ describe("stop on failure (B5)", () => {
   const suite = [unit("passes first"), failing, unit("never runs 1"), unit("never runs 2")];
 
   it("prints the report and lists the tests that did not run", async () => {
-    const { success, text } = await run(suite, { stopOnFailure: true });
+    const { success, text } = await run(suite, { onFailure: "stop" });
     expect(success).toBe(false);
     expect(text).toContain('Ending Test Run: Test "fails" failed.');
     expect(text).toContain("Test Report");
@@ -196,7 +203,7 @@ describe("stop on failure (B5)", () => {
   });
 
   it("without stop on failure, runs every test (existing behaviour)", async () => {
-    const { success, text } = await run(suite, { stopOnFailure: false });
+    const { success, text } = await run(suite, { onFailure: "continue" });
     expect(success).toBe(false);
     expect(text).toMatch(/Successful\.+3/);
     expect(text).toMatch(/Failed\.+1/);
@@ -350,7 +357,7 @@ describe("root config load errors (B10)", () => {
     const service = new TestFlowControllerService(
       loader,
       undefined,
-      { [Option.Interactive]: false, [Option.StopOnFailure]: true },
+      { [Option.Interactive]: false, [Option.OnFailure]: "stop" },
       async () => true,
     );
     const result = await service.runTests();
@@ -435,7 +442,7 @@ describe("run outcome (exit code 2)", () => {
     const service = new TestFlowControllerService(
       loader,
       undefined,
-      { [Option.Interactive]: true, [Option.StopOnFailure]: false },
+      { [Option.Interactive]: true, [Option.OnFailure]: "continue" },
       async () => {
         throw exit;
       },
@@ -483,7 +490,7 @@ describe("per test unit outcomes in the report", () => {
   });
 
   it("lists tests not run after a stop on failure as skipped, with their suite", async () => {
-    const { report } = await run([failing, unit("never runs")], { stopOnFailure: true });
+    const { report } = await run([failing, unit("never runs")], { onFailure: "stop" });
     expect(report.tests[1]).toEqual({
       name: "never runs",
       suite: "units",
@@ -505,7 +512,7 @@ describe("per test unit outcomes in the report", () => {
     const service = new TestFlowControllerService(
       loader,
       undefined,
-      { [Option.Interactive]: false, [Option.StopOnFailure]: true },
+      { [Option.Interactive]: false, [Option.OnFailure]: "stop" },
       async () => true,
     );
     const { report } = await service.runTests();
@@ -524,7 +531,7 @@ describe("getPartialReport", () => {
     const service = new TestFlowControllerService(
       loader,
       undefined,
-      { [Option.Interactive]: false, [Option.StopOnFailure]: true },
+      { [Option.Interactive]: false, [Option.OnFailure]: "stop" },
       async () => true,
     );
     const hangingBefore = openRequests.size;
@@ -560,7 +567,7 @@ describe("invalid secrets file", () => {
       const service = new TestFlowControllerService(
         loader,
         () => loadAndValidateSecret(file),
-        { [Option.Interactive]: false, [Option.StopOnFailure]: true },
+        { [Option.Interactive]: false, [Option.OnFailure]: "stop" },
         async () => true,
       );
       const { outcome, report } = await service.runTests();
@@ -580,5 +587,69 @@ describe("report error details (review c3)", () => {
     const { outcome, report } = await run([unit("early", {}, "/json?x=${ notYet }")]);
     expect(outcome).toBe("error");
     expect(report.error).toBe('Test Unit "early" attempts to use variable "${ notYet }" before it is set.');
+  });
+});
+
+// Interactive runs ask what to do when a test unit fails, so one failure does not end the run.
+describe("when a test unit fails and the policy is ask", () => {
+  const failing = (name: string) =>
+    unit(name, { validation: { assertions: [{ path: "responseBody.name", assertion: "value = 'x'" }] } });
+  const suite = [failing("first failure"), unit("passes"), failing("second failure"), unit("last")];
+
+  it("skip: asks at each failure, runs every test unit, and lists all failures", async () => {
+    const asked: string[] = [];
+    const { outcome, report, text } = await run(suite, {
+      onFailure: "ask",
+      promptOnFailure: async (name) => {
+        asked.push(name);
+        return "skip";
+      },
+    });
+    expect(asked).toEqual(["first failure", "second failure"]);
+    expect(outcome).toBe("failed");
+    expect(report.tests.map((t) => t.status)).toEqual(["failed", "passed", "failed", "passed"]);
+    expect(text).toMatch(/Failed\.+2/);
+    expect(text).toContain("- first failure");
+    expect(text).toContain("- second failure");
+  });
+
+  it("continue-all: asks once, then runs the rest without asking", async () => {
+    const asked: string[] = [];
+    const { report } = await run(suite, {
+      onFailure: "ask",
+      promptOnFailure: async (name) => {
+        asked.push(name);
+        return "continue-all";
+      },
+    });
+    expect(asked).toEqual(["first failure"]);
+    expect(report.tests.map((t) => t.status)).toEqual(["failed", "passed", "failed", "passed"]);
+  });
+
+  it("stop: ends the run and lists the test units that did not run", async () => {
+    const { report, text } = await run(suite, { onFailure: "ask", promptOnFailure: async () => "stop" });
+    expect(report.tests.map((t) => t.status)).toEqual(["failed", "skipped", "skipped", "skipped"]);
+    expect(text).toContain('Ending Test Run: Test "first failure" failed.');
+  });
+
+  it("does not also ask 'continue the test run?' for the test unit that just failed", async () => {
+    const pauses: number[] = [];
+    let units = 0;
+    const loader = new FakeLoader({ testUnitsConfigs: ["units"], initialTestRunVariables: { root } }, {
+      testUnits: [failing("fails"), unit("passes")],
+    } as TestUnitsConfigRaw);
+    const service = new TestFlowControllerService(
+      loader,
+      undefined,
+      { [Option.Interactive]: true, [Option.OnFailure]: "ask" },
+      async () => {
+        pauses.push(units++);
+        return true;
+      },
+      async () => "skip",
+    );
+    const { report } = await service.runTests();
+    expect(report.tests.map((t) => t.status)).toEqual(["failed", "passed"]);
+    expect(pauses).toHaveLength(1); // only after the passing test unit
   });
 });

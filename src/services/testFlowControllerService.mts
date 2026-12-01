@@ -1,5 +1,5 @@
 import { fail } from "../output/testOutput.mjs";
-import { Option, Options, SecretConfigLoader } from "../models/options.mjs";
+import { FailureChoice, FailurePolicy, Option, Options, SecretConfigLoader } from "../models/options.mjs";
 import { ConfigLoader } from "./config/loaderInterface.mjs";
 import {
   DatabaseConnectionOptions,
@@ -41,6 +41,8 @@ export class TestFlowControllerService {
     private secretsLoader: SecretConfigLoader,
     private options: Options,
     private promptUserToContinue: () => Promise<boolean>,
+    // Asked when a test unit fails and the policy is "ask". Without it, "ask" stops the run.
+    private promptOnFailure?: (testName: string) => Promise<FailureChoice>,
   ) {}
 
   // Each test unit's result, in run order, for the report. Kept on the instance so a run that never finishes can
@@ -137,8 +139,11 @@ export class TestFlowControllerService {
     if (this.options[Option.Interactive]) {
       console.log("👀  Interactive mode enabled; will pause between each Test Unit.");
     }
-    if (this.options[Option.StopOnFailure]) {
-      console.log("👀  Stop on fail enabled; any Test Unit failure will stop the test run.");
+    const onFailure = this.options[Option.OnFailure];
+    if (onFailure === "stop") {
+      console.log("👀  Stop on failure: the run stops at the first test unit that fails.");
+    } else if (onFailure === "ask") {
+      console.log("👀  When a test unit fails, Witcher asks if you want to continue.");
     }
   }
 
@@ -257,6 +262,9 @@ export class TestFlowControllerService {
       return remaining.map((test) => test.name);
     };
 
+    // "continue-all" turns asking off for the rest of this run.
+    let onFailure = this.options[Option.OnFailure];
+
     for (const [index, testConfig] of testSet.entries()) {
       const started = performance.now();
       this.inFlight = { name: testConfig.name, suite: suites[index], started };
@@ -281,11 +289,17 @@ export class TestFlowControllerService {
         });
       }
       this.outcomes[this.outcomes.length - 1].status = passed ? "passed" : "failed";
+      let askedAboutFailure = false;
       if (passed) {
         successfulTests.push(testConfig.name);
       } else {
         failedTests.push(testConfig.name);
-        if (this.options[Option.StopOnFailure]) {
+        askedAboutFailure = onFailure === "ask" && this.promptOnFailure !== undefined;
+        const choice = await this.decideAfterFailure(onFailure, testConfig.name);
+        if (choice === "continue-all") {
+          onFailure = "continue";
+        }
+        if (choice === "stop") {
           console.log(`\n`);
           console.log(`    ------------------------------------`);
           console.log(`    🛑 Ending Test Run: Test "${testConfig.name}" failed.`);
@@ -294,7 +308,8 @@ export class TestFlowControllerService {
           break;
         }
       }
-      if (this.options[Option.Interactive] && !(await this.promptUserToContinue())) {
+      // After a failure the user has just answered a prompt, so do not also pause for this test unit.
+      if (this.options[Option.Interactive] && !askedAboutFailure && !(await this.promptUserToContinue())) {
         // user wants to stop the run
         skippedTests = remainingTests(index);
         break;
@@ -309,6 +324,17 @@ export class TestFlowControllerService {
     console.log("\n   📋  Test Run Finished  📋");
 
     return failedTests.length == 0;
+  }
+
+  // What to do after a failed test unit, from the failure policy (asking the user if the policy is "ask").
+  private async decideAfterFailure(onFailure: FailurePolicy, testName: string): Promise<FailureChoice> {
+    if (onFailure === "continue") {
+      return "skip";
+    }
+    if (onFailure === "stop" || !this.promptOnFailure) {
+      return "stop";
+    }
+    return this.promptOnFailure(testName);
   }
 
   // Runs one test unit. An error inside it (e.g. a variable that a failed earlier test should have set) fails

@@ -146,7 +146,17 @@ jobs:
             echo "::error::Run took ${elapsed}s; the DB pool is probably not being closed"
             exit 1
           fi
-      - name: Run E2E (failing suite exits 1 and reports the skipped test)
+      - name: Run E2E (--stop-on-failure exits 1 and reports the skipped test)
+        run: |
+          set +e
+          node . local ./tests/configs/testWebServerFailingSetup.json --stop-on-failure | tee out.log
+          code=${PIPESTATUS[0]}
+          if [ "$code" -ne 1 ]; then
+            echo "::error::Expected exit code 1 for a failing suite, got $code"
+            exit 1
+          fi
+          grep -qE "Skipped\.+1" out.log || { echo "::error::Expected the report to list 1 skipped test"; exit 1; }
+      - name: Run E2E (by default, all test units run after a failure, and the run exits 1)
         run: |
           set +e
           node . local ./tests/configs/testWebServerFailingSetup.json | tee out.log
@@ -155,17 +165,16 @@ jobs:
             echo "::error::Expected exit code 1 for a failing suite, got $code"
             exit 1
           fi
-          grep -qE "Skipped\.+1" out.log || { echo "::error::Expected the report to list 1 skipped test"; exit 1; }
-      - name: Run E2E (--continue-on-failure runs the remaining tests and exits 1)
+          grep -qE "Successful\.+1" out.log || { echo "::error::Expected the test after the failure to run"; exit 1; }
+      - name: Run E2E (an unknown option exits 2)
         run: |
           set +e
-          node . local ./tests/configs/testWebServerFailingSetup.json --continue-on-failure | tee out.log
-          code=${PIPESTATUS[0]}
-          if [ "$code" -ne 1 ]; then
-            echo "::error::Expected exit code 1 for a failing suite, got $code"
+          node . local ./tests/configs/testWebServerFailingSetup.json --continue-on-failure
+          code=$?
+          if [ "$code" -ne 2 ]; then
+            echo "::error::Expected exit code 2 for an unknown option, got $code"
             exit 1
           fi
-          grep -qE "Successful\.+1" out.log || { echo "::error::Expected the test after the failure to run"; exit 1; }
       - name: Run E2E (unknown command exits 2)
         run: |
           set +e
@@ -199,7 +208,7 @@ jobs:
       - name: Run E2E (JUnit and JSON reports)
         run: |
           set +e
-          node . local tests/configs/testWebServerFailingSetup.json --reporter junit --output reports/witcher.xml
+          node . local tests/configs/testWebServerFailingSetup.json --stop-on-failure --reporter junit --output reports/witcher.xml
           code=$?
           if [ "$code" -ne 1 ]; then
             echo "::error::Expected exit code 1 for a failing suite with a JUnit report, got $code"
@@ -208,7 +217,7 @@ jobs:
           cat reports/witcher.xml
           grep -q 'failures="1"' reports/witcher.xml || { echo "::error::Expected failures=\"1\" in the JUnit report"; exit 1; }
           grep -q 'skipped="1"' reports/witcher.xml || { echo "::error::Expected skipped=\"1\" in the JUnit report"; exit 1; }
-          node . local tests/configs/testWebServerFailingSetup.json --continue-on-failure --reporter json --output reports/witcher.json
+          node . local tests/configs/testWebServerFailingSetup.json --reporter json --output reports/witcher.json
           node -e 'const r = require(process.argv[1]); if (r.summary.failed !== 1 || r.summary.passed !== 1 || r.error !== null) { console.error(r); process.exit(1); }' "$PWD/reports/witcher.json" \
             || { echo "::error::Unexpected JSON report summary"; exit 1; }
           node . local tests/configs/does-not-exist.json --reporter json --output reports/error.json
