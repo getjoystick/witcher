@@ -2,14 +2,34 @@ import pg from "pg";
 import Postgres from "./postgres.mjs";
 import { StandardizedDatabaseConnectionOptions } from "../../models/models.mjs";
 
-// Scoped row counts and the filter grammar on PostgreSQL 17. Same service as postgres.integration.test.mts.
-const options: StandardizedDatabaseConnectionOptions & { port: number } = {
-  dbms: "postgresql",
+// Scoped row counts and the filter grammar on PostgreSQL 17. Same service as postgres.integration.test.mts, but a
+// database of its own: Jest runs the suites in parallel, and postgres.integration.test.mts counts every table of
+// dbname, so a table created or dropped here could fail it.
+const server = {
   host: process.env.WITCHER_IT_PG_HOST ?? "localhost",
   port: Number(process.env.WITCHER_IT_PG_PORT ?? 5432),
-  database: "dbname",
   user: "user",
   password: "password",
+};
+const options: StandardizedDatabaseConnectionOptions & { port: number } = {
+  dbms: "postgresql",
+  ...server,
+  database: "witcher_filters",
+};
+
+// PostgreSQL has no CREATE DATABASE IF NOT EXISTS. Two runs at once could both try to create it; the loser's
+// duplicate_database error (42P04) is fine.
+const createDatabase = async () => {
+  const client = new pg.Client({ ...server, database: "dbname" });
+  await client.connect();
+  try {
+    const { rowCount } = await client.query("SELECT 1 FROM pg_database WHERE datname = $1", [options.database]);
+    if (!rowCount) await client.query(`CREATE DATABASE ${options.database}`);
+  } catch (e) {
+    if ((e as { code?: string }).code !== "42P04") throw e;
+  } finally {
+    await client.end();
+  }
 };
 
 describe("Postgres filters", () => {
@@ -17,6 +37,7 @@ describe("Postgres filters", () => {
   let admin: pg.Client;
 
   beforeAll(async () => {
+    await createDatabase();
     admin = new pg.Client(options);
     await admin.connect();
     await admin.query(`

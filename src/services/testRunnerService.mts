@@ -182,16 +182,31 @@ export default class TestRunnerService {
       return false;
     }
 
-    // Values captured as sensitive must not appear in this response's diagnostics either.
+    // Values captured as sensitive must not appear in this response's diagnostics either, whatever the status.
+    // The entries are resolved in order on a scratch copy of the variables, so a sensitive path can use a variable
+    // that an earlier response entry sets; nothing is committed here. If a sensitive value cannot be found before
+    // the diagnostics (its path uses a database capture, say), the body is not printed.
+    const scratch: { [key: string]: unknown } = { ...this.testRunVariables };
+    let sensitiveUnresolved = false;
     for (const variableToSet of variablesToSet ?? []) {
-      if (variableToSet.sensitive && variableToSet.source !== "db") {
-        try {
-          const { path } = prepareVariableToSet(variableToSet) as ResponseVariable;
-          registerSecret(FetchUtils.getValueFromResponseAndPath(apiResponse, path, false));
-        } catch {
-          // A variable that an earlier entry sets is not known yet; that entry's value is registered when it is set.
+      try {
+        const entry = TestRunnerService.replaceVariables(variableToSet, scratch as TestRunVariables, predefined);
+        if (entry.source === "db") {
+          if (entry.sensitive) sensitiveUnresolved = true;
+          continue;
         }
+        const value = FetchUtils.getValueFromResponseAndPath(apiResponse, (entry as ResponseVariable).path, false);
+        scratch[entry.variableName] = value;
+        if (entry.sensitive) registerSecret(value);
+      } catch {
+        if (variableToSet.sensitive) sensitiveUnresolved = true;
       }
+    }
+    const debugResponseOptions = this.testRunnerOptions.debugResponseOptions;
+    if (sensitiveUnresolved && debugResponseOptions.showBody) {
+      console.log(
+        `🔍  ${testConfig.name} Body hidden: a sensitive variable is set from it, and its value cannot be found yet.`,
+      );
     }
 
     // General logging and diagnostics
@@ -200,7 +215,7 @@ export default class TestRunnerService {
       this.testRunVariables.testRunHash,
       testConfig.name,
       apiResponse,
-      this.testRunnerOptions.debugResponseOptions,
+      sensitiveUnresolved ? { ...debugResponseOptions, showBody: false } : debugResponseOptions,
     );
 
     // Validation after the response has come back
