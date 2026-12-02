@@ -23,7 +23,7 @@ beforeAll(async () => {
     res.setHeader("Content-Type", "application/json");
     // /secret (and /fail-secret) answer a body whose field name says where the secret is.
     const body = req.url?.includes("secret")
-      ? { field: "token", token: "resp-secret-value-987" }
+      ? { field: "token", token: "resp-secret-value-987", decoy: "field" }
       : { contentId: "abc" };
     if (req.url?.includes("secret")) res.setHeader("x-nonce", "hdr-secret-value-555");
     res.end(JSON.stringify(body));
@@ -357,6 +357,30 @@ describe("sensitive captures with dependent paths, and the response body diagnos
     expect(passed).toBe(true);
     expect(runner.testRunVariables.nonce).toBe("hdr-secret-value-555");
     expect(output.join("\n")).not.toContain("hdr-secret-value");
+    expect(output.join("\n")).not.toContain("resp-secret-value");
+  });
+  it("skips testRunHash in the early pass, as the capture itself does", async () => {
+    // testRunHash is reserved: an entry that names it sets nothing, so a later path that uses it must resolve with
+    // the real hash. Here the real hash is "token", so the secret is the value at responseBody.token. If the early
+    // pass set testRunHash to "field" (from decoy), it would register responseBody.field instead.
+    const uninstall = installConsoleRedaction();
+    const runner = new TestRunnerService(undefined, {}, showBody);
+    runner.testRunVariables.testRunHash = "token";
+    const { passed } = await run(
+      runner,
+      unit(
+        {
+          variablesToSet: [
+            { variableName: "testRunHash", path: "responseBody.decoy" },
+            { variableName: "secret", path: "responseBody.${ testRunHash }", sensitive: true },
+          ],
+        },
+        "/secret",
+      ),
+    );
+    uninstall();
+    expect(passed).toBe(true);
+    expect(runner.testRunVariables.secret).toBe("resp-secret-value-987");
     expect(output.join("\n")).not.toContain("resp-secret-value");
   });
 });

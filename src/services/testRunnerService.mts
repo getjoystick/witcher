@@ -198,6 +198,8 @@ export default class TestRunnerService {
       }
       try {
         const entry = TestRunnerService.replaceVariables(variableToSet, scratch as TestRunVariables, predefined);
+        // Reserved: the capture itself does not set it either.
+        if (entry.variableName === "testRunHash") continue;
         const value = FetchUtils.getValueFromResponseAndPath(apiResponse, (entry as ResponseVariable).path, false);
         scratch[entry.variableName] = value;
         if (entry.sensitive) registerSecret(value);
