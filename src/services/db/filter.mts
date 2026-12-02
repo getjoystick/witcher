@@ -33,6 +33,41 @@ const isScalar = (value: unknown): value is Scalar | null => operandType(value) 
 // A filter for messages: '{"EnvironmentId":42}'.
 export const describeFilter = (filter: Filter): string => `'${JSON.stringify(filter)}'`;
 
+// The SQL conditions for one column of a filter. bind(value) adds a parameter and returns its placeholder.
+function columnConditions(
+  column: string,
+  quoted: string,
+  condition: unknown,
+  bind: (value: unknown) => string,
+): string[] {
+  if (condition === null) return [`${quoted} IS NULL`];
+  if (isScalar(condition)) return [`${quoted} = ${bind(condition)}`];
+  if (typeof condition !== "object" || Array.isArray(condition)) {
+    throw new TypeError(
+      `Filter value for column "${column}" must be a string, number, boolean, null or an operator object ` +
+        `such as { "like": "%abc%" }. Got: ${JSON.stringify(condition) ?? typeof condition}.`,
+    );
+  }
+  const operators = Object.entries(condition as Record<string, unknown>);
+  if (operators.length === 0) {
+    throw new Error(`Filter for column "${column}" has no operator.`);
+  }
+  return operators.map(([operator, operand]) => {
+    if (!Object.hasOwn(FILTER_OPERATORS, operator)) {
+      throw new Error(`Unknown filter operator "${operator}" for column "${column}". Use one of: ${OPERATOR_NAMES}.`);
+    }
+    const { sql, operands } = FILTER_OPERATORS[operator];
+    const type = operandType(operand);
+    if (type === undefined || !operands.includes(type)) {
+      throw new TypeError(
+        `Filter operator "${operator}" for column "${column}" needs a ${operands.join(" or ")} value. ` +
+          `Got: ${JSON.stringify(operand) ?? typeof operand}.`,
+      );
+    }
+    return operand === null ? `${quoted} IS NOT NULL` : `${quoted} ${sql} ${bind(operand)}`;
+  });
+}
+
 // " WHERE ..." (with a leading space) and its parameters, or "" for no filter.
 // placeholder(n) gives the n-th placeholder, from 1: "$n" for PostgreSQL, "?" for MySQL.
 export function buildWhere(
@@ -48,38 +83,7 @@ export function buildWhere(
   };
 
   for (const [column, condition] of Object.entries(filter ?? {})) {
-    const quoted = quoteIdentifier(column);
-    if (condition === null) {
-      conditions.push(`${quoted} IS NULL`);
-    } else if (isScalar(condition)) {
-      conditions.push(`${quoted} = ${bind(condition)}`);
-    } else if (typeof condition === "object" && !Array.isArray(condition)) {
-      const operators = Object.entries(condition as Record<string, unknown>);
-      if (operators.length === 0) {
-        throw new Error(`Filter for column "${column}" has no operator.`);
-      }
-      for (const [operator, operand] of operators) {
-        if (!Object.hasOwn(FILTER_OPERATORS, operator)) {
-          throw new Error(
-            `Unknown filter operator "${operator}" for column "${column}". Use one of: ${OPERATOR_NAMES}.`,
-          );
-        }
-        const { sql, operands } = FILTER_OPERATORS[operator];
-        const type = operandType(operand);
-        if (type === undefined || !operands.includes(type)) {
-          throw new Error(
-            `Filter operator "${operator}" for column "${column}" needs a ${operands.join(" or ")} value. ` +
-              `Got: ${JSON.stringify(operand) ?? String(operand)}.`,
-          );
-        }
-        conditions.push(operand === null ? `${quoted} IS NOT NULL` : `${quoted} ${sql} ${bind(operand)}`);
-      }
-    } else {
-      throw new Error(
-        `Filter value for column "${column}" must be a string, number, boolean, null or an operator object ` +
-          `such as { "like": "%abc%" }. Got: ${JSON.stringify(condition) ?? String(condition)}.`,
-      );
-    }
+    conditions.push(...columnConditions(column, quoteIdentifier(column), condition, bind));
   }
 
   return { sql: conditions.length > 0 ? ` WHERE ${conditions.join(" AND ")}` : "", params };

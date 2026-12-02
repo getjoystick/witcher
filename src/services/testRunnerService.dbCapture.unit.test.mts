@@ -107,7 +107,7 @@ describe("variablesToSet from the database", () => {
       }),
     );
     expect(passed).toBe(true);
-    expect(runner.testRunVariables.envId).toBe(42);
+    expect(runner.testRunVariables.envId as unknown).toBe(42);
     expect(db.queries).toEqual([{ tableName: "Environments", filter: { ContentId: "abc" }, schemaName: undefined }]);
     expect(output).toContain("📌 'envId' SET AS: 42 (from table 'Environments')");
   });
@@ -262,125 +262,116 @@ describe("variablesToSet from the database", () => {
 });
 
 // A sensitive capture whose path uses a variable that an earlier entry of the same unit sets.
-describe("sensitive captures with dependent paths, and the response body diagnostics", () => {
+describe("sensitive captures with dependent paths, and the response diagnostics", () => {
   const showBody = { debugResponseOptions: { showBody: true } };
-  const dependent = [
-    { variableName: "field", path: "responseBody.field" },
-    { variableName: "token", path: "responseBody.${ field }", sensitive: true },
-  ];
+  const BODY_SECRET = "resp-secret-value-987";
+  const HEADER_SECRET = "hdr-secret-value-555";
+  // field from the response body, or from the Name column of table Fields (row 1).
+  const fieldFromBody = { variableName: "field", path: "responseBody.field" };
+  const fieldFromDb = {
+    variableName: "field",
+    source: "db" as const,
+    tableName: "Fields",
+    queryFilter: { Id: 1 },
+    column: "Name",
+  };
+  const sensitive = (variableName: string, path: string) => ({ variableName, path, sensitive: true });
+
+  // Runs one unit with console redaction on, and returns whether it passed and everything printed.
+  const runRedacted = async (runner: TestRunnerService, extra: Partial<TestConfig>, path = "/secret") => {
+    const uninstall = installConsoleRedaction();
+    try {
+      const { passed } = await run(runner, unit(extra, path));
+      return { passed, printed: output.join("\n") };
+    } finally {
+      uninstall();
+    }
+  };
 
   it("redacts the value in the printed body when the status check passes", async () => {
-    const uninstall = installConsoleRedaction();
     const runner = new TestRunnerService(undefined, {}, showBody);
-    const { passed } = await run(runner, unit({ variablesToSet: dependent }, "/secret"));
-    uninstall();
+    const { passed, printed } = await runRedacted(runner, {
+      variablesToSet: [fieldFromBody, sensitive("token", "responseBody.${ field }")],
+    });
     expect(passed).toBe(true);
-    expect(runner.testRunVariables.token).toBe("resp-secret-value-987");
-    expect(output.join("\n")).toContain("Body:");
-    expect(output.join("\n")).not.toContain("resp-secret-value");
+    expect(runner.testRunVariables.token).toBe(BODY_SECRET);
+    expect(printed).toContain("Body:");
+    expect(printed).not.toContain(BODY_SECRET);
   });
 
   it("redacts the value in the printed body when the status check fails, and sets no variable", async () => {
-    const uninstall = installConsoleRedaction();
     const runner = new TestRunnerService(undefined, {}, showBody);
-    const { passed } = await run(runner, unit({ variablesToSet: dependent }, "/fail-secret"));
-    uninstall();
+    const { passed, printed } = await runRedacted(
+      runner,
+      { variablesToSet: [fieldFromBody, sensitive("token", "responseBody.${ field }")] },
+      "/fail-secret",
+    );
     expect(passed).toBe(false);
     expect(runner.testRunVariables.field).toBeUndefined();
     expect(runner.testRunVariables.token).toBeUndefined();
-    expect(output.join("\n")).not.toContain("resp-secret-value");
+    expect(printed).not.toContain(BODY_SECRET);
   });
 
-  it("hides the body when a sensitive path depends on a database capture", async () => {
-    const uninstall = installConsoleRedaction();
+  it.each([
+    ["a sensitive path depends on a database capture", {}],
+    // field is "contentId" from an earlier unit; the DB capture changes it to "token" first.
+    ["a database capture changes a variable that a sensitive path uses", { field: "contentId" }],
+  ])("hides the body when %s", async (_case, initial) => {
     const db = new FakeDb({ Fields: [{ Id: 1, Name: "token" }] });
-    const runner = new TestRunnerService(db, {}, showBody);
-    const { passed } = await run(
-      runner,
-      unit(
-        {
-          variablesToSet: [
-            { variableName: "field", source: "db", tableName: "Fields", queryFilter: { Id: 1 }, column: "Name" },
-            { variableName: "token", path: "responseBody.${ field }", sensitive: true },
-          ],
-        },
-        "/secret",
-      ),
-    );
-    uninstall();
+    const runner = new TestRunnerService(db, initial, showBody);
+    const { passed, printed } = await runRedacted(runner, {
+      variablesToSet: [fieldFromDb, sensitive("token", "responseBody.${ field }")],
+    });
     expect(passed).toBe(true);
-    expect(runner.testRunVariables.token).toBe("resp-secret-value-987");
-    expect(output.join("\n")).not.toContain("resp-secret-value");
-    expect(output.join("\n")).toContain("Body and headers hidden");
-  });
-  it("hides the body when a database capture changes a variable that a sensitive path uses", async () => {
-    // field is "contentId" from an earlier unit; the DB capture changes it to "token" before the sensitive capture.
-    const uninstall = installConsoleRedaction();
-    const db = new FakeDb({ Fields: [{ Id: 1, Name: "token" }] });
-    const runner = new TestRunnerService(db, { field: "contentId" }, showBody);
-    const { passed } = await run(
-      runner,
-      unit(
-        {
-          variablesToSet: [
-            { variableName: "field", source: "db", tableName: "Fields", queryFilter: { Id: 1 }, column: "Name" },
-            { variableName: "token", path: "responseBody.${ field }", sensitive: true },
-          ],
-        },
-        "/secret",
-      ),
-    );
-    uninstall();
-    expect(passed).toBe(true);
-    expect(runner.testRunVariables.token).toBe("resp-secret-value-987");
-    expect(output.join("\n")).not.toContain("resp-secret-value");
-    expect(output.join("\n")).toContain("Body and headers hidden");
+    expect(runner.testRunVariables.token).toBe(BODY_SECRET);
+    expect(printed).not.toContain(BODY_SECRET);
+    expect(printed).toContain("Body and headers hidden");
   });
 
   it("hides the headers too when a sensitive header capture cannot be resolved", async () => {
-    const uninstall = installConsoleRedaction();
     const db = new FakeDb({ Fields: [{ Id: 1, Name: "x-nonce" }] });
     const runner = new TestRunnerService(db, {}, { debugResponseOptions: { showBody: true, showHeaders: true } });
-    const { passed } = await run(
-      runner,
-      unit(
-        {
-          variablesToSet: [
-            { variableName: "field", source: "db", tableName: "Fields", queryFilter: { Id: 1 }, column: "Name" },
-            { variableName: "nonce", path: "responseHeader.${ field }", sensitive: true },
-          ],
-        },
-        "/secret",
-      ),
-    );
-    uninstall();
+    const { passed, printed } = await runRedacted(runner, {
+      variablesToSet: [fieldFromDb, sensitive("nonce", "responseHeader.${ field }")],
+    });
     expect(passed).toBe(true);
-    expect(runner.testRunVariables.nonce).toBe("hdr-secret-value-555");
-    expect(output.join("\n")).not.toContain("hdr-secret-value");
-    expect(output.join("\n")).not.toContain("resp-secret-value");
+    expect(runner.testRunVariables.nonce).toBe(HEADER_SECRET);
+    expect(printed).not.toContain(HEADER_SECRET);
+    expect(printed).not.toContain(BODY_SECRET);
   });
+
   it("skips testRunHash in the early pass, as the capture itself does", async () => {
     // testRunHash is reserved: an entry that names it sets nothing, so a later path that uses it must resolve with
     // the real hash. Here the real hash is "token", so the secret is the value at responseBody.token. If the early
     // pass set testRunHash to "field" (from decoy), it would register responseBody.field instead.
-    const uninstall = installConsoleRedaction();
     const runner = new TestRunnerService(undefined, {}, showBody);
     runner.testRunVariables.testRunHash = "token";
-    const { passed } = await run(
-      runner,
-      unit(
-        {
-          variablesToSet: [
-            { variableName: "testRunHash", path: "responseBody.decoy" },
-            { variableName: "secret", path: "responseBody.${ testRunHash }", sensitive: true },
-          ],
-        },
-        "/secret",
-      ),
-    );
-    uninstall();
+    const { passed, printed } = await runRedacted(runner, {
+      variablesToSet: [
+        { variableName: "testRunHash", path: "responseBody.decoy" },
+        sensitive("secret", "responseBody.${ testRunHash }"),
+      ],
+    });
     expect(passed).toBe(true);
-    expect(runner.testRunVariables.secret).toBe("resp-secret-value-987");
-    expect(output.join("\n")).not.toContain("resp-secret-value");
+    expect(runner.testRunVariables.secret).toBe(BODY_SECRET);
+    expect(printed).not.toContain(BODY_SECRET);
+  });
+
+  // The status check fails, so the DB capture and the sensitive capture never run, and the value is never
+  // registered. A failed assertion on it must not print it.
+  it("hides the actual value in assertion messages when a sensitive value could not be registered", async () => {
+    const db = new FakeDb({ Fields: [{ Id: 1, Name: "token" }] });
+    const runner = new TestRunnerService(db);
+    const { passed, printed } = await runRedacted(
+      runner,
+      {
+        variablesToSet: [fieldFromDb, sensitive("token", "responseBody.${ field }")],
+        validation: { assertions: [{ path: "responseBody.token", assertion: "value = 'other'" }] },
+      },
+      "/fail-secret",
+    );
+    expect(passed).toBe(false);
+    expect(printed).not.toContain(BODY_SECRET);
+    expect(printed).toContain('Assertion Failed for "responseBody.token"');
   });
 });

@@ -229,6 +229,7 @@ export default class TestRunnerService {
 
     // Check if the statusCode is 200 or the statusCode specified in the testConfig object.
     const expectedStatusCode = testConfig?.validation?.statusCode || 200;
+    let capturesCompleted = false;
     if (checkStatusCode(apiResponse.status, expectedStatusCode)) {
       console.info(
         `✅ Status Code Check Success! (Got ${colorize(String(apiResponse.status), "highlight")}` +
@@ -245,6 +246,7 @@ export default class TestRunnerService {
               setTestRunVariablesFromResponse(this.testRunVariables, [entry], apiResponse);
             }
           }
+          capturesCompleted = true;
         } catch (e) {
           fail(`❌❌❌ Error: ${testConfig.name} - Variable Setting Failed! ${errorMessage(e)}`, "info");
           success = false;
@@ -267,19 +269,27 @@ export default class TestRunnerService {
       }
     }
 
+    // A sensitive value that the early pass could not find, and that the captures did not set (the status check or
+    // a capture failed), was never registered as a secret: assertion messages must not print response values then.
+    const hideValues = sensitiveUnresolved && !capturesCompleted;
+    const valuesHiddenNote = "(values hidden: a sensitive variable is set from this response, and was not set)";
+
     if (testConfig.validation?.assertions) {
       // iterate over the assertions array
       for (const assertion of testConfig.validation.assertions) {
         // An error in one assertion fails it, and the remaining assertions still run.
         try {
           const actualValue = await FetchUtils.getValueFromResponseAndPath(apiResponse, assertion.path, false);
-          if (checkAssertion(assertion.path, actualValue, assertion.assertion, true)) {
+          if (checkAssertion(assertion.path, actualValue, assertion.assertion, !hideValues)) {
             console.info(`🛂 ✅ Assertion Success! ${assertion.assertion} for ${assertion.path}.`);
           } else {
+            if (hideValues) {
+              fail(`🛂 ❌ Assertion Failed for "${assertion.path}": ${assertion.assertion} ${valuesHiddenNote}`);
+            }
             success = false;
           }
         } catch (e) {
-          fail(`🛂 ❌ Assertion Failed for "${assertion.path}": ${errorMessage(e)}`);
+          fail(`🛂 ❌ Assertion Failed for "${assertion.path}": ${hideValues ? valuesHiddenNote : errorMessage(e)}`);
           success = false;
         }
       }

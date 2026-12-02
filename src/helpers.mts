@@ -424,9 +424,8 @@ export const checkTableRowCountDelta = async (
       `🗄️  ❌ ${table}: row count did not change by ${tableToCheck.expectedRowCountChange} as expected. Actual change: ${actualDelta}`,
     );
     return false;
-  } else {
-    if (printLog) console.info(`🗄️  ✅ ${table}: row count changed by ${actualDelta} as expected.`);
   }
+  if (printLog) console.info(`🗄️  ✅ ${table}: row count changed by ${actualDelta} as expected.`);
 
   return true;
 };
