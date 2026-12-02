@@ -509,6 +509,7 @@ An API often returns a content ID, but other tables use the numeric database ID 
 - The value keeps its database type. A `bigint` is a number, so `"${ envId : number }"` works.
 - Witcher sets the entries in list order. An entry can use a variable that an earlier entry of the same test unit sets. In the example, the second entry uses `contentId` from the response.
 - `"sensitive": true` also works here.
+- With `showBody` or `showHeaders` on, Witcher prints the response before it sets the variables. If a sensitive entry comes after a database entry (or after an entry that fails), Witcher cannot know its value yet, so it hides that response's body and headers.
 
 ### Use Variables
 

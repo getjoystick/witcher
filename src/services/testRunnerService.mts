@@ -184,28 +184,33 @@ export default class TestRunnerService {
 
     // Values captured as sensitive must not appear in this response's diagnostics either, whatever the status.
     // The entries are resolved in order on a scratch copy of the variables, so a sensitive path can use a variable
-    // that an earlier response entry sets; nothing is committed here. If a sensitive value cannot be found before
-    // the diagnostics (its path uses a database capture, say), the body is not printed.
+    // that an earlier response entry sets; nothing is committed here. A database entry is not run here, and an entry
+    // can fail, so after either the scratch values may be stale: every later sensitive entry then counts as not found.
+    // If a sensitive value is not found before the diagnostics, neither the body nor the headers are printed.
     const scratch: { [key: string]: unknown } = { ...this.testRunVariables };
+    let scratchMayBeStale = false;
     let sensitiveUnresolved = false;
     for (const variableToSet of variablesToSet ?? []) {
+      if (variableToSet.source === "db" || (scratchMayBeStale && variableToSet.sensitive)) {
+        scratchMayBeStale = true;
+        if (variableToSet.sensitive) sensitiveUnresolved = true;
+        continue;
+      }
       try {
         const entry = TestRunnerService.replaceVariables(variableToSet, scratch as TestRunVariables, predefined);
-        if (entry.source === "db") {
-          if (entry.sensitive) sensitiveUnresolved = true;
-          continue;
-        }
         const value = FetchUtils.getValueFromResponseAndPath(apiResponse, (entry as ResponseVariable).path, false);
         scratch[entry.variableName] = value;
         if (entry.sensitive) registerSecret(value);
       } catch {
+        scratchMayBeStale = true;
         if (variableToSet.sensitive) sensitiveUnresolved = true;
       }
     }
     const debugResponseOptions = this.testRunnerOptions.debugResponseOptions;
-    if (sensitiveUnresolved && debugResponseOptions.showBody) {
+    if (sensitiveUnresolved && (debugResponseOptions.showBody || debugResponseOptions.showHeaders)) {
       console.log(
-        `🔍  ${testConfig.name} Body hidden: a sensitive variable is set from it, and its value cannot be found yet.`,
+        `🔍  ${testConfig.name} Body and headers hidden: a sensitive variable is set from the response, and its value ` +
+          "cannot be found yet.",
       );
     }
 
@@ -215,7 +220,7 @@ export default class TestRunnerService {
       this.testRunVariables.testRunHash,
       testConfig.name,
       apiResponse,
-      sensitiveUnresolved ? { ...debugResponseOptions, showBody: false } : debugResponseOptions,
+      sensitiveUnresolved ? { ...debugResponseOptions, showBody: false, showHeaders: false } : debugResponseOptions,
     );
 
     // Validation after the response has come back

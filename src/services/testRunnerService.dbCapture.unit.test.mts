@@ -25,6 +25,7 @@ beforeAll(async () => {
     const body = req.url?.includes("secret")
       ? { field: "token", token: "resp-secret-value-987" }
       : { contentId: "abc" };
+    if (req.url?.includes("secret")) res.setHeader("x-nonce", "hdr-secret-value-555");
     res.end(JSON.stringify(body));
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -310,6 +311,52 @@ describe("sensitive captures with dependent paths, and the response body diagnos
     expect(passed).toBe(true);
     expect(runner.testRunVariables.token).toBe("resp-secret-value-987");
     expect(output.join("\n")).not.toContain("resp-secret-value");
-    expect(output.join("\n")).toContain("Body hidden");
+    expect(output.join("\n")).toContain("Body and headers hidden");
+  });
+  it("hides the body when a database capture changes a variable that a sensitive path uses", async () => {
+    // field is "contentId" from an earlier unit; the DB capture changes it to "token" before the sensitive capture.
+    const uninstall = installConsoleRedaction();
+    const db = new FakeDb({ Fields: [{ Id: 1, Name: "token" }] });
+    const runner = new TestRunnerService(db, { field: "contentId" }, showBody);
+    const { passed } = await run(
+      runner,
+      unit(
+        {
+          variablesToSet: [
+            { variableName: "field", source: "db", tableName: "Fields", queryFilter: { Id: 1 }, column: "Name" },
+            { variableName: "token", path: "responseBody.${ field }", sensitive: true },
+          ],
+        },
+        "/secret",
+      ),
+    );
+    uninstall();
+    expect(passed).toBe(true);
+    expect(runner.testRunVariables.token).toBe("resp-secret-value-987");
+    expect(output.join("\n")).not.toContain("resp-secret-value");
+    expect(output.join("\n")).toContain("Body and headers hidden");
+  });
+
+  it("hides the headers too when a sensitive header capture cannot be resolved", async () => {
+    const uninstall = installConsoleRedaction();
+    const db = new FakeDb({ Fields: [{ Id: 1, Name: "x-nonce" }] });
+    const runner = new TestRunnerService(db, {}, { debugResponseOptions: { showBody: true, showHeaders: true } });
+    const { passed } = await run(
+      runner,
+      unit(
+        {
+          variablesToSet: [
+            { variableName: "field", source: "db", tableName: "Fields", queryFilter: { Id: 1 }, column: "Name" },
+            { variableName: "nonce", path: "responseHeader.${ field }", sensitive: true },
+          ],
+        },
+        "/secret",
+      ),
+    );
+    uninstall();
+    expect(passed).toBe(true);
+    expect(runner.testRunVariables.nonce).toBe("hdr-secret-value-555");
+    expect(output.join("\n")).not.toContain("hdr-secret-value");
+    expect(output.join("\n")).not.toContain("resp-secret-value");
   });
 });
