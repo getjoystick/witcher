@@ -59,7 +59,7 @@ describe("Postgres filters", () => {
   const ids = async (filter: Record<string, unknown>) =>
     (await dbService.getRowsByFilter("filter_logs", filter)).map((row) => row.id).sort();
 
-  sharedFilterTests(ids, (filter) => dbService.getRowsByFilter("filter_logs", filter), [
+  sharedFilterTests(ids, (filter, limit) => dbService.getRowsByFilter("filter_logs", filter, undefined, limit), [
     // LIKE is case-sensitive on PostgreSQL.
     [{ name: { like: "AutoTest-%" } }, [1, 4]],
     [{ name: { like: "%abc123%" } }, [1]],

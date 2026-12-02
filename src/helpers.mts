@@ -225,13 +225,14 @@ export const setTestRunVariableFromDb = async (
       `${prefix} reading a variable from the database needs databaseConnectionOptions in the setup config.`,
     );
   }
-  const rows = await dbService.getRowsByFilter(tableName, queryFilter, schemaName);
+  // Two rows are enough to tell one matching row from several, however many the table holds.
+  const rows = await dbService.getRowsByFilter(tableName, queryFilter, schemaName, 2);
   if (rows.length === 0) {
     throw new Error(`${prefix} no row in table '${tableName}' matches filter ${describeFilter(queryFilter)}.`);
   }
   if (rows.length > 1) {
     throw new Error(
-      `${prefix} ${rows.length} rows in table '${tableName}' match filter ${describeFilter(queryFilter)}. ` +
+      `${prefix} more than one row in table '${tableName}' matches filter ${describeFilter(queryFilter)}. ` +
         "The filter must match exactly one row.",
     );
   }

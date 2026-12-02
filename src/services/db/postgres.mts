@@ -103,12 +103,18 @@ export default class Postgres implements DatabaseServiceInterface {
     return res;
   }
 
-  public async getRowsByFilter(tableName: string, filter?: Filter, schemaName?: string): Promise<Row[]> {
+  public async getRowsByFilter(
+    tableName: string,
+    filter?: Filter,
+    schemaName?: string,
+    limit?: number,
+  ): Promise<Row[]> {
     if (!this.pool) throw new Error("Pool is not initialized");
     const { sql, params } = this.where(filter);
+    const limitSql = limit === undefined ? "" : ` LIMIT $${params.length + 1}`;
     const result = await this.pool.query<Row>(
-      `SELECT * from ${this.prepareTableName(tableName, schemaName)}${sql}`,
-      params,
+      `SELECT * from ${this.prepareTableName(tableName, schemaName)}${sql}${limitSql}`,
+      limit === undefined ? params : [...params, limit],
     );
     return result.rows;
   }

@@ -15,7 +15,7 @@ type Case = [Record<string, unknown>, number[]];
 // likeCases holds the LIKE cases, whose case sensitivity differs between the two.
 export function sharedFilterTests(
   ids: Ids,
-  getRows: (filter: Record<string, unknown>) => Promise<Record<string, unknown>[]>,
+  getRows: (filter: Record<string, unknown>, limit?: number) => Promise<Record<string, unknown>[]>,
   likeCases: Case[],
 ) {
   test("a string and a number select the same rows on a bigint column", async () => {
@@ -47,6 +47,12 @@ export function sharedFilterTests(
 
   test("an unknown operator is rejected before a query is sent", async () => {
     await expect(ids({ name: { ilike: "x" } })).rejects.toThrow('Unknown filter operator "ilike" for column "name"');
+  });
+
+  test("a limit returns at most that many matching rows", async () => {
+    expect(await getRows({ env_id: 42 }, 1)).toHaveLength(1);
+    expect(await getRows({ env_id: 42 }, 2)).toHaveLength(2);
+    expect(await getRows({ env_id: 42 }, 5)).toHaveLength(2);
   });
 
   test("captured values keep the driver type: a bigint as a number", async () => {

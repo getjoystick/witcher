@@ -94,11 +94,17 @@ export default class Mysql implements DatabaseServiceInterface {
     return res;
   }
 
-  public async getRowsByFilter(tableName: string, filter?: Filter, schemaName?: string): Promise<Row[]> {
+  public async getRowsByFilter(
+    tableName: string,
+    filter?: Filter,
+    schemaName?: string,
+    limit?: number,
+  ): Promise<Row[]> {
     const { sql, params } = this.where(filter);
+    const limitSql = limit === undefined ? "" : " LIMIT ?";
     const [rows] = await this.getPool().query<mysql.RowDataPacket[]>(
-      `SELECT * FROM ${this.prepareTableName(tableName, schemaName)}${sql}`,
-      params,
+      `SELECT * FROM ${this.prepareTableName(tableName, schemaName)}${sql}${limitSql}`,
+      limit === undefined ? params : [...params, limit],
     );
     return rows.map((row) => ({ ...row }));
   }

@@ -53,7 +53,7 @@ describe("Mysql filters", () => {
   const ids = async (filter: Record<string, unknown>) =>
     (await dbService.getRowsByFilter("filter_logs", filter)).map((row) => row.id).sort();
 
-  sharedFilterTests(ids, (filter) => dbService.getRowsByFilter("filter_logs", filter), [
+  sharedFilterTests(ids, (filter, limit) => dbService.getRowsByFilter("filter_logs", filter, undefined, limit), [
     // LIKE follows the collation: case-insensitive with the default utf8mb4_0900_ai_ci.
     [{ name: { like: "AutoTest-%" } }, [1, 2, 4]],
     [{ name: { like: "%abc123%" } }, [1, 2]],

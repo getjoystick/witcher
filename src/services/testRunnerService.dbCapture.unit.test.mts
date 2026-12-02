@@ -38,7 +38,7 @@ afterAll(async () => {
 
 // Equality only: enough for these tests. Records each query.
 class FakeDb implements DatabaseServiceInterface {
-  public queries: { tableName: string; filter?: Filter; schemaName?: string }[] = [];
+  public queries: { tableName: string; filter?: Filter; schemaName?: string; limit?: number }[] = [];
   constructor(public tables: Record<string, Row[]>) {}
   async connect(): Promise<void> {}
   async disconnect(): Promise<void> {}
@@ -50,9 +50,9 @@ class FakeDb implements DatabaseServiceInterface {
   async countRows(tableName: string, _schemaName?: string, filter?: Filter): Promise<number> {
     return this.select(tableName, filter).length;
   }
-  async getRowsByFilter(tableName: string, filter?: Filter, schemaName?: string): Promise<Row[]> {
-    this.queries.push({ tableName, filter, schemaName });
-    return this.select(tableName, filter);
+  async getRowsByFilter(tableName: string, filter?: Filter, schemaName?: string, limit?: number): Promise<Row[]> {
+    this.queries.push({ tableName, filter, schemaName, limit });
+    return this.select(tableName, filter).slice(0, limit);
   }
   async countRowsForAllTables() {
     return [];
@@ -108,7 +108,10 @@ describe("variablesToSet from the database", () => {
     );
     expect(passed).toBe(true);
     expect(runner.testRunVariables.envId as unknown).toBe(42);
-    expect(db.queries).toEqual([{ tableName: "Environments", filter: { ContentId: "abc" }, schemaName: undefined }]);
+    // At most 2 rows: enough to tell one row from several, whatever the table holds.
+    expect(db.queries).toEqual([
+      { tableName: "Environments", filter: { ContentId: "abc" }, schemaName: undefined, limit: 2 },
+    ]);
     expect(output).toContain("📌 'envId' SET AS: 42 (from table 'Environments')");
   });
 
@@ -173,7 +176,7 @@ describe("variablesToSet from the database", () => {
       "several rows",
       { Kind: "env" },
       "Id",
-      `Variable 'envId': 2 rows in table 'Environments' match filter '{"Kind":"env"}'. The filter must match exactly one row.`,
+      `Variable 'envId': more than one row in table 'Environments' matches filter '{"Kind":"env"}'. The filter must match exactly one row.`,
     ],
     ["no such column", { ContentId: "abc" }, "Nope", "Variable 'envId': table 'Environments' has no column 'Nope'."],
     [

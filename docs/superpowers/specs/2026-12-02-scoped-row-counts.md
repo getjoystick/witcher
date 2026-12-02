@@ -111,7 +111,7 @@ Unchanged for tables that are not listed: whole-table counts, delta 0. A listed 
 | Unknown operator (run time) | `Unknown filter operator "ilike" for column "Name". Use one of: !=, >, >=, <, <=, like.`                                                     |
 | `countFilter` alone         | `/testUnits/0/validation/tablesToCheck/0 must have property expectedRowCountChange when property countFilter is present`                     |
 | Capture: no row             | `Variable 'envId': no row in table 'Environments' matches filter '{"ContentId":"abc"}'.`                                                     |
-| Capture: several rows       | `Variable 'envId': 2 rows in table 'Environments' match filter '{...}'. The filter must match exactly one row.`                              |
+| Capture: several rows       | `Variable 'envId': more than one row in table 'Environments' matches filter '{...}'. The filter must match exactly one row.`                 |
 | Capture: no such column     | `Variable 'envId': table 'Environments' has no column 'Id'.`                                                                                 |
 | Capture: null               | `Variable 'envId': column 'Id' is null in table 'Environments'.`                                                                             |
 | Capture: no database        | `Variable 'envId': reading a variable from the database needs databaseConnectionOptions in the setup config.`                                |
