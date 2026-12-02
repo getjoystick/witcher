@@ -1,4 +1,4 @@
-import { Type, TSchema } from "typebox";
+import { Static, Type, TSchema } from "typebox";
 
 // M3: the config schemas, written once. The Ajv validators compile these, the config types in models.mts are
 // Static<> of them, and `npm run schemas` writes them to schemas/*.json for editors.
@@ -99,15 +99,72 @@ export const EndpointDetailsSchema = Type.Object(
   { additionalProperties: false },
 );
 
-export const PathToVariableMapSchema = Type.Object(
+// A filter condition (see services/db/filter.mts): a scalar for =, null for IS NULL, or an object of operators.
+// One schema, not anyOf, so Ajv names an unknown operator: "/.../countFilter/Name must NOT have additional
+// properties: "ilike"". The object keywords apply only when the value is an object.
+type FilterScalar = string | number | boolean;
+export type FilterCondition =
+  | FilterScalar
+  | null
+  | {
+      "!="?: FilterScalar | null;
+      ">"?: string | number;
+      ">="?: string | number;
+      "<"?: string | number;
+      "<="?: string | number;
+      like?: string;
+    };
+const Ordered = { type: ["string", "number"] };
+export const FilterConditionSchema = Type.Unsafe<FilterCondition>({
+  type: ["string", "number", "boolean", "null", "object"],
+  minProperties: 1,
+  properties: {
+    "!=": { type: ["string", "number", "boolean", "null"] },
+    ">": Ordered,
+    ">=": Ordered,
+    "<": Ordered,
+    "<=": Ordered,
+    like: { type: "string" },
+  },
+  additionalProperties: false,
+});
+// Column name -> condition. All conditions must be true.
+const Filter = (options: { minProperties?: number } = {}) => Type.Record(Type.String(), FilterConditionSchema, options);
+
+export const ResponseVariableSchema = Type.Object(
   {
     variableName: Type.String(),
+    // Optional: "response" is the default.
+    source: Type.Optional(Type.Literal("response")),
     path: Type.String(),
     // Do not print the value; redact it from all later output.
     sensitive: Type.Optional(Type.Boolean()),
   },
   { additionalProperties: false },
 );
+
+// A value read from one database row: the filter must match exactly one row.
+export const DbVariableSchema = Type.Object(
+  {
+    variableName: Type.String(),
+    source: Type.Literal("db"),
+    tableName: Type.String(),
+    schemaName: Type.Optional(Type.String()),
+    queryFilter: Filter({ minProperties: 1 }),
+    column: Type.String(),
+    sensitive: Type.Optional(Type.Boolean()),
+  },
+  { additionalProperties: false },
+);
+
+// if/then/else rather than anyOf, so Ajv reports the errors of the one form that applies.
+export const PathToVariableMapSchema = Type.Unsafe<
+  Static<typeof ResponseVariableSchema> | Static<typeof DbVariableSchema>
+>({
+  if: { type: "object", required: ["source"], properties: { source: { const: "db" } } },
+  then: DbVariableSchema,
+  else: ResponseVariableSchema,
+});
 
 export const AssertionSchema = Type.Object(
   {
@@ -119,7 +176,7 @@ export const AssertionSchema = Type.Object(
 
 export const RowCheckSchema = Type.Object(
   {
-    queryFilter: Type.Optional(AnyObject()),
+    queryFilter: Type.Optional(Filter()),
     // Typed as assertion strings: validateConfigsAndExtractTestSet rejects other values before a test runs.
     columnChecks: Type.Optional(Type.Unsafe<Record<string, string>>(AnyObject())),
     rowCountAssertion: Type.Optional(Type.String()),
@@ -140,8 +197,10 @@ export const TableToCheckSchema = Type.Object(
     schemaName: Type.Optional(Type.String()),
     rowChecks: Type.Optional(Type.Array(RowCheckSchema)),
     expectedRowCountChange: Type.Optional(Type.Number()),
+    // Count only the rows that match, before and after the request. Without it, the whole table is counted.
+    countFilter: Type.Optional(Filter({ minProperties: 1 })),
   },
-  { additionalProperties: false },
+  { additionalProperties: false, dependencies: { countFilter: ["expectedRowCountChange"] } },
 );
 
 const StatusCode = { type: "integer", minimum: 100, maximum: 599 };

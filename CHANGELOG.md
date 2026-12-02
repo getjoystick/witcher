@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+Table checks can now count only the rows that a test unit is about. Thus suites can run at the same time as other writers: other Witcher runs, people in the CMS, or background jobs. 0.4 configs work as before.
+
+### Added
+
+- **Scoped row counts: `tablesToCheck[].countFilter`.** Witcher counts only the rows that match the filter, before and after the request. For example, `{ "tableName": "ActionLogs", "countFilter": { "EnvironmentId": "${ envId : number }" }, "expectedRowCountChange": 1 }`. Without `countFilter`, Witcher counts the whole table, as before. `countFilter` needs `expectedRowCountChange`.
+- **Filter operators.** In `countFilter`, `rowChecks[].queryFilter` and database variables, a value can be an operator object: `{ "!=": v }`, `{ ">": v }`, `{ ">=": v }`, `{ "<": v }`, `{ "<=": v }` or `{ "like": "pattern" }`. Several operators in one object must all be true. As in SQL, `!=` does not match rows where the column is `NULL`. `null` means `IS NULL`, and `{ "!=": null }` means `IS NOT NULL`. Witcher always sends values as query parameters. An unknown operator fails validation, for example `/testUnits/0/validation/tablesToCheck/0/countFilter/Name must NOT have additional properties: "ilike"`.
+- **Variables from the database: `variablesToSet` with `"source": "db"`.** Witcher reads `column` from the one row in `tableName` that matches `queryFilter`. Use this, for example, to get the numeric ID behind a content ID. The value keeps its database type. The test unit fails if no row or more than one row matches, if the column does not exist, or if the value is `null`.
+- A `variablesToSet` entry can use a variable that an earlier entry of the same test unit sets. Witcher now replaces the variables of each entry just before it sets the entry.
+- You can put the same table in `tablesToCheck` more than one time, for example with different `countFilter` values. Each entry gets its own count.
+
+### Changed
+
+- `queryFilter` values must be a string, a number, a boolean, `null` or an operator object. Arrays and other objects now fail validation. On MySQL, they never worked. On PostgreSQL, Witcher compared them as JSON or array text.
+- `null` in `queryFilter` now means `IS NULL`. Before, Witcher sent `= NULL`, which matches no rows. **This can turn a green check red:** a row check with a `null` filter and `rowCountAssertion: "value = 0"` passed without checking anything. Now it checks the rows where the column is `NULL`.
+- With `tablesHaveNoUnexpectedRowCountChanges`, a table in `tablesToCheck` now gets its own row count before the request. Before, a table in `tablesToCheck` two times used the first count for both entries.
+
 ## [0.4.0] - 2026-12-01
 
 Witcher 0.4.0 is a big one. It fixes assertions that passed without checking anything. It makes runs ready for CI, with timeouts, exit codes and JUnit or JSON reports. And it keeps secrets out of your configs and logs.
