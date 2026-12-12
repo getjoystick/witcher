@@ -19,6 +19,8 @@ const withEndpoint = (extra: Record<string, unknown>) =>
 const withValidation = (validation: unknown) => units({ ...unit, validation });
 const withTable = (table: Record<string, unknown>) => withValidation({ tablesToCheck: [{ tableName: "t", ...table }] });
 const withRowCheck = (rowCheck: unknown) => withTable({ rowChecks: [rowCheck] });
+const responseVar = { variableName: "v", path: "p" };
+const dbVar = { variableName: "v", source: "db", tableName: "t", queryFilter: { id: 1 }, column: "c" };
 const setup = (extra: Record<string, unknown>) => ({ testUnitsConfigs: ["a"], ...extra });
 
 const check = (validate: ValidateFunction, input: unknown, expected: Expected) => {
@@ -191,6 +193,32 @@ const testUnitsCases: Case[] = [
     "unknown:extra",
   ],
   ["variablesToSet as object", units({ ...unit, variablesToSet: { variableName: "v", path: "p" } }), false],
+  // variablesToSet from the database
+  [
+    "variablesToSet source response",
+    units({ ...unit, variablesToSet: [{ ...responseVar, source: "response" }] }),
+    true,
+  ],
+  ["variablesToSet db", units({ ...unit, variablesToSet: [dbVar] }), true],
+  ["variablesToSet db all", units({ ...unit, variablesToSet: [{ ...dbVar, schemaName: "s", sensitive: true }] }), true],
+  [
+    "variablesToSet db operator filter",
+    units({ ...unit, variablesToSet: [{ ...dbVar, queryFilter: { id: { ">": 1 } } }] }),
+    true,
+  ],
+  ...(["tableName", "queryFilter", "column"].map((key) => {
+    const copy: Record<string, unknown> = { ...dbVar };
+    delete copy[key];
+    return [`variablesToSet db ${key} missing`, units({ ...unit, variablesToSet: [copy] }), false] as Case;
+  }) as Case[]),
+  ["variablesToSet db with path", units({ ...unit, variablesToSet: [{ ...dbVar, path: "p" }] }), "unknown:path"],
+  ["variablesToSet db empty filter", units({ ...unit, variablesToSet: [{ ...dbVar, queryFilter: {} }] }), false],
+  [
+    "variablesToSet response with column",
+    units({ ...unit, variablesToSet: [{ ...responseVar, column: "c" }] }),
+    "unknown:column",
+  ],
+  ["variablesToSet unknown source", units({ ...unit, variablesToSet: [{ ...responseVar, source: "file" }] }), false],
   // validation
   ["validation empty", withValidation({}), true],
   ["validation as array", withValidation([]), false],
@@ -253,6 +281,50 @@ const testUnitsCases: Case[] = [
   ["rowCheck rowCountAssertion number", withRowCheck({ rowCountAssertion: 1 }), false],
   ["rowCheck unknown key", withRowCheck({ rowCountAssertion: "value = 1", extra: 1 }), "unknown:extra"],
   ["rowChecks as object", withTable({ rowChecks: { columnChecks: {} } }), false],
+  // Filters: countFilter, and the same grammar in rowChecks[].queryFilter
+  ["countFilter", withTable({ expectedRowCountChange: 1, countFilter: { a: "x", b: 1, c: true, d: null } }), true],
+  [
+    "countFilter operators",
+    withTable({
+      expectedRowCountChange: 1,
+      countFilter: { a: { like: "%x%" }, b: { ">=": 1, "<": "9" }, c: { "!=": null } },
+    }),
+    true,
+  ],
+  [
+    "countFilter variable",
+    withTable({ expectedRowCountChange: 1, countFilter: { a: { ">": "${ id : number }" } } }),
+    true,
+  ],
+  ["countFilter without expectedRowCountChange", withTable({ countFilter: { a: 1 } }), false],
+  ["countFilter empty", withTable({ expectedRowCountChange: 1, countFilter: {} }), false],
+  ["countFilter as array", withTable({ expectedRowCountChange: 1, countFilter: [1] }), false],
+  [
+    "countFilter unknown operator",
+    withTable({ expectedRowCountChange: 1, countFilter: { a: { ilike: "x" } } }),
+    "unknown:ilike",
+  ],
+  ["countFilter = operator", withTable({ expectedRowCountChange: 1, countFilter: { a: { "=": 1 } } }), "unknown:="],
+  ["countFilter empty operator object", withTable({ expectedRowCountChange: 1, countFilter: { a: {} } }), false],
+  ["countFilter array value", withTable({ expectedRowCountChange: 1, countFilter: { a: [1, 2] } }), false],
+  ["countFilter like number", withTable({ expectedRowCountChange: 1, countFilter: { a: { like: 1 } } }), false],
+  ["countFilter > boolean", withTable({ expectedRowCountChange: 1, countFilter: { a: { ">": true } } }), false],
+  ["countFilter > null", withTable({ expectedRowCountChange: 1, countFilter: { a: { ">": null } } }), false],
+  [
+    "rowCheck queryFilter operators",
+    withRowCheck({ queryFilter: { a: { like: "x%" }, b: null }, rowCountAssertion: "value = 1" }),
+    true,
+  ],
+  [
+    "rowCheck queryFilter object value",
+    withRowCheck({ queryFilter: { a: { b: 1 } }, rowCountAssertion: "value = 1" }),
+    "unknown:b",
+  ],
+  [
+    "rowCheck queryFilter array value",
+    withRowCheck({ queryFilter: { a: [1] }, rowCountAssertion: "value = 1" }),
+    false,
+  ],
 ];
 
 describe("Config schema characterization (M3)", () => {
@@ -281,5 +353,28 @@ describe("First error reported (M3)", () => {
     expect(testUnitsConfigValidator.errors?.map(formatValidationError)).toEqual([
       "/testUnits/0/validation/assertions/0 must have required property 'assertion'",
     ]);
+  });
+
+  it("names an unknown filter operator and where it is", () => {
+    testUnitsConfigValidator(withTable({ expectedRowCountChange: 1, countFilter: { Name: { ilike: "x" } } }));
+    expect(testUnitsConfigValidator.errors?.map(formatValidationError)).toEqual([
+      '/testUnits/0/validation/tablesToCheck/0/countFilter/Name must NOT have additional properties: "ilike"',
+    ]);
+  });
+
+  it("says that countFilter needs expectedRowCountChange", () => {
+    testUnitsConfigValidator(withTable({ countFilter: { Name: "x" } }));
+    expect(testUnitsConfigValidator.errors?.map(formatValidationError)).toEqual([
+      "/testUnits/0/validation/tablesToCheck/0 must have property expectedRowCountChange when property countFilter is present",
+    ]);
+  });
+
+  it("says what a DB capture is missing", () => {
+    testUnitsConfigValidator(
+      units({ ...unit, variablesToSet: [{ variableName: "v", source: "db", tableName: "t", queryFilter: { id: 1 } }] }),
+    );
+    expect(testUnitsConfigValidator.errors?.map(formatValidationError)).toContain(
+      "/testUnits/0/variablesToSet/0 must have required property 'column'",
+    );
   });
 });

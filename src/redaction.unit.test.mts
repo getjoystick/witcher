@@ -23,6 +23,11 @@ describe("redact (S3)", () => {
     registerSecret(undefined);
     expect(redact("abc Success true")).toBe("abc Success true");
   });
+
+  it("registers a Buffer (a bytea or binary column) by its text, as ${ var } substitution prints it", () => {
+    registerSecret(Buffer.from("buffer-secret-123"));
+    expect(redact(`url?key=${String(Buffer.from("buffer-secret-123"))}`)).toBe("url?key=[redacted]");
+  });
 });
 
 describe("isSensitiveHeader (S3)", () => {

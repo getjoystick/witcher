@@ -2,12 +2,13 @@ import { InvalidSetupConfigError } from "./setupConfig.mjs";
 import { formatValidationError } from "./shared.mjs";
 import Ajv from "ajv";
 import { TestUnitsConfigSchema } from "./schemas.mjs";
-import { Assertion, PathToVariableMap, TableToCheck, TestConfig, TestUnitsConfigRaw } from "../../../models/models.mjs";
+import { Assertion, TableToCheck, TestConfig, TestUnitsConfigRaw } from "../../../models/models.mjs";
 import { validateAssertion, variableRegexFullSyntax } from "../../../helpers.mjs";
 import TestRunnerService from "../../testRunnerService.mjs";
 import { EnvValueType, isEnvReference, readEnvVariable } from "../../envVariables.mjs";
 
-export const testUnitsConfigValidator = new Ajv().compile(TestUnitsConfigSchema);
+// allowUnionTypes: a filter condition is one schema with type ["string", "number", "boolean", "null", "object"].
+export const testUnitsConfigValidator = new Ajv({ allowUnionTypes: true }).compile(TestUnitsConfigSchema);
 
 // TODO: Support multiple endpoints and databases, and a way in the TestConfig to specify which one to use.
 export const validateConfigsAndExtractTestSet = (
@@ -37,33 +38,13 @@ export const validateConfigsAndExtractTestSet = (
   for (let i = 0; i < tests.length; i++) {
     let test = tests[i];
     let testAsJson = JSON.stringify(test);
-    // check if there are any variables in the test unit.
-    const matches = testAsJson.matchAll(variableRegexFullSyntax);
-    // check if the variables have been previously defined.
-    if (matches) {
-      for (const match of matches) {
-        // Environment variables are checked now, so a missing one fails the run before any request is sent.
-        if (isEnvReference(match[1])) {
-          try {
-            readEnvVariable(match[1], process.env, match[3] as EnvValueType | undefined);
-          } catch (e) {
-            console.error(`    🛑 Test Units configuration validation failed.`);
-            console.error(`       Test Unit "${test.name}": ${(e as Error).message}`);
-            throw e;
-          }
-          continue;
-        }
-        if (!definedVariables.has(match[1])) {
-          console.error(`    🛑 Test Units configuration validation failed.`);
-          console.error(
-            `       Test Unit "${test.name}" attempts to use variable "` +
-              "${ " +
-              `${match[1]}` +
-              ` }" before it is set. Please set the variable before using it.`,
-          );
-          throw new Error(`Test Unit "${test.name}" attempts to use variable "\${ ${match[1]} }" before it is set.`);
-        }
-      }
+    // The test unit is checked first, without variablesToSet: its variables are replaced when it starts. Then each
+    // variablesToSet entry, in order: it is replaced just before it runs, so it can use what earlier entries set.
+    const { variablesToSet, ...testWithoutVariablesToSet } = test;
+    checkVariablesAreDefined(test.name, JSON.stringify(testWithoutVariablesToSet), definedVariables);
+    for (const variableToSet of variablesToSet ?? []) {
+      checkVariablesAreDefined(test.name, JSON.stringify(variableToSet), definedVariables);
+      definedVariables.add(variableToSet.variableName);
     }
     testAsJson = testAsJson.replaceAll(variableRegexFullSyntax, "1");
     test = JSON.parse(testAsJson);
@@ -79,16 +60,36 @@ export const validateConfigsAndExtractTestSet = (
         validateRawAssertion(idx, test.name, assertion),
       );
     }
-
-    // Add any newly defined variables to the list of defined variables.
-    if (test.variablesToSet) {
-      test.variablesToSet.forEach((variableToSet: PathToVariableMap) =>
-        definedVariables.add(variableToSet.variableName),
-      );
-    }
   }
 
   return tests;
+};
+
+// Throws if the text uses a variable that is not defined yet, or an environment variable that is not set.
+const checkVariablesAreDefined = (testName: string, text: string, definedVariables: Set<string>): void => {
+  for (const match of text.matchAll(variableRegexFullSyntax)) {
+    // Environment variables are checked now, so a missing one fails the run before any request is sent.
+    if (isEnvReference(match[1])) {
+      try {
+        readEnvVariable(match[1], process.env, match[3] as EnvValueType | undefined);
+      } catch (e) {
+        console.error(`    🛑 Test Units configuration validation failed.`);
+        console.error(`       Test Unit "${testName}": ${(e as Error).message}`);
+        throw e;
+      }
+      continue;
+    }
+    if (!definedVariables.has(match[1])) {
+      console.error(`    🛑 Test Units configuration validation failed.`);
+      console.error(
+        `       Test Unit "${testName}" attempts to use variable "` +
+          "${ " +
+          `${match[1]}` +
+          ` }" before it is set. Please set the variable before using it.`,
+      );
+      throw new Error(`Test Unit "${testName}" attempts to use variable "\${ ${match[1]} }" before it is set.`);
+    }
+  }
 };
 
 const validateRawAssertion = (idx: number, name: string, assertion: { path: string; assertion: string }): void => {

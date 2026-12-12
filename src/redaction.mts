@@ -19,9 +19,14 @@ function formsOf(secret: string): string[] {
   return [secret, JSON.stringify(secret).slice(1, -1), util.inspect(secret).slice(1, -1)];
 }
 
-// Registers a secret: a string or number, or every string and number inside an object or array (for example a
+// Registers a secret: a string, number or Buffer, or every string and number inside an object or array (for example a
 // captured variable marked sensitive, or a section of the secrets file).
 export function registerSecret(value: unknown): void {
+  // A Buffer (a bytea or binary column) is printed by its text, as ${ var } substitution does; not byte by byte.
+  if (Buffer.isBuffer(value)) {
+    registerSecret(value.toString());
+    return;
+  }
   if (Array.isArray(value)) {
     value.forEach(registerSecret);
     return;

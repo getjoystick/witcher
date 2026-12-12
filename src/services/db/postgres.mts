@@ -3,6 +3,7 @@ import { connectionErrorMessage, tlsMode } from "./tls.mjs";
 import pg from "pg";
 import { StandardizedDatabaseConnectionOptions } from "../../models/models.mjs";
 import DatabaseServiceInterface from "./databaseServiceInterface.mjs";
+import { buildWhere, Filter } from "./filter.mjs";
 
 type Row = Record<string, unknown>;
 
@@ -64,10 +65,17 @@ export default class Postgres implements DatabaseServiceInterface {
     return pg.escapeIdentifier(tableName);
   }
 
-  public async countRows(tableName: string, schemaName?: string): Promise<number> {
+  // Identifiers escaped, values as $n parameters.
+  private where(filter?: Filter) {
+    return buildWhere(filter, pg.escapeIdentifier, (n) => `$${n}`);
+  }
+
+  public async countRows(tableName: string, schemaName?: string, filter?: Filter): Promise<number> {
     if (!this.pool) throw new Error("Pool is not initialized");
+    const { sql, params } = this.where(filter);
     const result = await this.pool.query(
-      `SELECT count(*) as "total" from ${this.prepareTableName(tableName, schemaName)};`,
+      `SELECT count(*) as "total" from ${this.prepareTableName(tableName, schemaName)}${sql};`,
+      params,
     );
 
     // count(*) is a bigint, which node-pg returns as a string.
@@ -97,23 +105,17 @@ export default class Postgres implements DatabaseServiceInterface {
 
   public async getRowsByFilter(
     tableName: string,
-    filter?: { [key: string]: unknown },
+    filter?: Filter,
     schemaName?: string,
+    limit?: number,
   ): Promise<Row[]> {
     if (!this.pool) throw new Error("Pool is not initialized");
-    let query = `SELECT * from ${this.prepareTableName(tableName, schemaName)}`;
-    const params: unknown[] = [];
-    if (filter) {
-      Object.keys(filter).forEach((key, index) => {
-        if (index == 0) {
-          query += ` WHERE ${pg.escapeIdentifier(key)} = $${index + 1}`;
-        } else {
-          query += ` AND ${pg.escapeIdentifier(key)} = $${index + 1}`;
-        }
-        params.push(filter[key]);
-      });
-    }
-    const result = await this.pool.query<Row>(query, params);
+    const { sql, params } = this.where(filter);
+    const limitSql = limit === undefined ? "" : ` LIMIT $${params.length + 1}`;
+    const result = await this.pool.query<Row>(
+      `SELECT * from ${this.prepareTableName(tableName, schemaName)}${sql}${limitSql}`,
+      limit === undefined ? params : [...params, limit],
+    );
     return result.rows;
   }
 }

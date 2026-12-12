@@ -52,20 +52,92 @@
           "variablesToSet": {
             "type": "array",
             "items": {
-              "type": "object",
-              "required": ["variableName", "path"],
-              "properties": {
-                "variableName": {
-                  "type": "string"
-                },
-                "path": {
-                  "type": "string"
-                },
-                "sensitive": {
-                  "type": "boolean"
+              "if": {
+                "type": "object",
+                "required": ["source"],
+                "properties": {
+                  "source": {
+                    "const": "db"
+                  }
                 }
               },
-              "additionalProperties": false
+              "then": {
+                "type": "object",
+                "required": ["variableName", "source", "tableName", "queryFilter", "column"],
+                "properties": {
+                  "variableName": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "type": "string",
+                    "const": "db"
+                  },
+                  "tableName": {
+                    "type": "string"
+                  },
+                  "schemaName": {
+                    "type": "string"
+                  },
+                  "queryFilter": {
+                    "type": "object",
+                    "patternProperties": {
+                      "^.*$": {
+                        "type": ["string", "number", "boolean", "null", "object"],
+                        "minProperties": 1,
+                        "properties": {
+                          "!=": {
+                            "type": ["string", "number", "boolean", "null"]
+                          },
+                          ">": {
+                            "type": ["string", "number"]
+                          },
+                          ">=": {
+                            "type": ["string", "number"]
+                          },
+                          "<": {
+                            "type": ["string", "number"]
+                          },
+                          "<=": {
+                            "type": ["string", "number"]
+                          },
+                          "like": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "minProperties": 1
+                  },
+                  "column": {
+                    "type": "string"
+                  },
+                  "sensitive": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "else": {
+                "type": "object",
+                "required": ["variableName", "path"],
+                "properties": {
+                  "variableName": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "type": "string",
+                    "const": "response"
+                  },
+                  "path": {
+                    "type": "string"
+                  },
+                  "sensitive": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false
+              }
             }
           },
           "validation": {
@@ -107,7 +179,31 @@
                           "queryFilter": {
                             "type": "object",
                             "patternProperties": {
-                              "^.*$": {}
+                              "^.*$": {
+                                "type": ["string", "number", "boolean", "null", "object"],
+                                "minProperties": 1,
+                                "properties": {
+                                  "!=": {
+                                    "type": ["string", "number", "boolean", "null"]
+                                  },
+                                  ">": {
+                                    "type": ["string", "number"]
+                                  },
+                                  ">=": {
+                                    "type": ["string", "number"]
+                                  },
+                                  "<": {
+                                    "type": ["string", "number"]
+                                  },
+                                  "<=": {
+                                    "type": ["string", "number"]
+                                  },
+                                  "like": {
+                                    "type": "string"
+                                  }
+                                },
+                                "additionalProperties": false
+                              }
                             }
                           },
                           "columnChecks": {
@@ -136,9 +232,43 @@
                     },
                     "expectedRowCountChange": {
                       "type": "number"
+                    },
+                    "countFilter": {
+                      "type": "object",
+                      "patternProperties": {
+                        "^.*$": {
+                          "type": ["string", "number", "boolean", "null", "object"],
+                          "minProperties": 1,
+                          "properties": {
+                            "!=": {
+                              "type": ["string", "number", "boolean", "null"]
+                            },
+                            ">": {
+                              "type": ["string", "number"]
+                            },
+                            ">=": {
+                              "type": ["string", "number"]
+                            },
+                            "<": {
+                              "type": ["string", "number"]
+                            },
+                            "<=": {
+                              "type": ["string", "number"]
+                            },
+                            "like": {
+                              "type": "string"
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "minProperties": 1
                     }
                   },
-                  "additionalProperties": false
+                  "additionalProperties": false,
+                  "dependencies": {
+                    "countFilter": ["expectedRowCountChange"]
+                  }
                 }
               },
               "statusCode": {

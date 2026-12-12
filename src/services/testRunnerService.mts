@@ -5,6 +5,8 @@ import { AxiosResponse, AxiosRequestConfig, RawAxiosRequestHeaders } from "axios
 import {
   DebugResponseOptions,
   EndpointDetails,
+  PathToVariableMap,
+  ResponseVariable,
   TestConfig,
   TestRunnerOptions,
   TestRunVariables,
@@ -24,9 +26,21 @@ import {
   getUTCTimeNowString,
   checkStatusCode,
   checkTables,
+  countRowsBefore,
+  CountsBefore,
+  setTestRunVariableFromDb,
 } from "../helpers.mjs";
 
 export const DEFAULT_REQUEST_TIMEOUT_MS = 30000;
+
+export type PredefinedVariables = { [key: string]: unknown };
+
+// Predefined variables are fixed for the whole test unit.
+export const createPredefinedVariables = (): PredefinedVariables => ({
+  "random.hash": randomHash(),
+  "dateTime.now": getUTCTimeNowString(),
+  "random.number": Math.floor(Math.random() * 10000),
+});
 
 // The request timeout for a test unit: its own timeoutMs, else the run's requestTimeoutMs, else 30 s.
 export function requestTimeoutMs(endpointDetails: EndpointDetails, testRunnerOptions: TestRunnerOptions | undefined) {
@@ -74,18 +88,22 @@ export default class TestRunnerService {
 
   public async runTest(testConfigRaw: TestConfig): Promise<boolean> {
     let success = true;
-    let tableCountsBefore: {
-      tableName: string;
-      schemaName?: string;
-      count: number;
-    }[] = [];
+    let countsBefore: CountsBefore = { listed: [], others: [] };
     let apiResponse: AxiosResponse;
 
     console.info(`\n\n💊💊💊💊💊 RUNNING TEST: ${testConfigRaw.name} 💊💊💊💊💊`);
 
-    // Do the variable replacement.
-    // TODO: handle error if the requested variable is not available in testRunVariables.
-    const testConfig: TestConfig = TestRunnerService.replaceVariables(testConfigRaw, this.testRunVariables);
+    // Do the variable replacement. variablesToSet entries are replaced later, one at a time just before each runs,
+    // so an entry can use a variable that an earlier entry set. random.* and dateTime.now are the same throughout.
+    const predefined = createPredefinedVariables();
+    const { variablesToSet, ...testConfigWithoutVariablesToSet } = testConfigRaw;
+    const testConfig = TestRunnerService.replaceVariables(
+      testConfigWithoutVariablesToSet,
+      this.testRunVariables,
+      predefined,
+    );
+    const prepareVariableToSet = (entry: PathToVariableMap) =>
+      TestRunnerService.replaceVariables(entry, this.testRunVariables, predefined);
     if (testConfig?.description) console.info(`${testConfig.description}`);
     console.info(`🔗🔗🔗🔗🔗 ${testConfig.endpointDetails.method.toUpperCase()} ${testConfig.endpointDetails.url}`);
 
@@ -98,23 +116,9 @@ export default class TestRunnerService {
       typeof this.dbService !== "undefined" &&
       (testConfig.validation?.tablesToCheck || testConfig.validation?.tablesHaveNoUnexpectedRowCountChanges)
     ) {
-      // Check if the tablesToCheck array exists on the testConfig object. If so, check do the table check.
-      if (testConfig.validation?.tablesHaveNoUnexpectedRowCountChanges) {
-        tableCountsBefore = await this.dbService.countRowsForAllTables();
-      } else if (testConfig.validation?.tablesToCheck) {
-        // for each item in the tablesToCheck array, iterate and check the length of the table then save it to an object with the table name as the key.
-        await Promise.all(
-          testConfig.validation.tablesToCheck.map(async (tableToCheck) => {
-            if (tableToCheck.expectedRowCountChange !== undefined) {
-              tableCountsBefore.push({
-                tableName: tableToCheck.tableName,
-                schemaName: tableToCheck.schemaName,
-                count: await this.dbService.countRows(tableToCheck.tableName, tableToCheck.schemaName),
-              });
-            }
-          }),
-        );
-      }
+      // Each listed table with expectedRowCountChange is counted with its own countFilter; with
+      // tablesHaveNoUnexpectedRowCountChanges, every table is also counted whole.
+      countsBefore = await countRowsBefore(testConfig.validation, this.dbService);
     } else if (
       typeof this.dbService === "undefined" &&
       (testConfig.validation?.tablesToCheck || testConfig.validation?.tablesHaveNoUnexpectedRowCountChanges)
@@ -178,11 +182,38 @@ export default class TestRunnerService {
       return false;
     }
 
-    // Values captured as sensitive must not appear in this response's diagnostics either.
-    for (const variableToSet of testConfig.variablesToSet ?? []) {
-      if (variableToSet.sensitive) {
-        registerSecret(FetchUtils.getValueFromResponseAndPath(apiResponse, variableToSet.path, false));
+    // Values captured as sensitive must not appear in this response's diagnostics either, whatever the status.
+    // The entries are resolved in order on a scratch copy of the variables, so a sensitive path can use a variable
+    // that an earlier response entry sets; nothing is committed here. A database entry is not run here, and an entry
+    // can fail, so after either the scratch values may be stale: every later sensitive entry then counts as not found.
+    // If a sensitive value is not found before the diagnostics, neither the body nor the headers are printed.
+    const scratch: { [key: string]: unknown } = { ...this.testRunVariables };
+    let scratchMayBeStale = false;
+    let sensitiveUnresolved = false;
+    for (const variableToSet of variablesToSet ?? []) {
+      if (variableToSet.source === "db" || (scratchMayBeStale && variableToSet.sensitive)) {
+        scratchMayBeStale = true;
+        if (variableToSet.sensitive) sensitiveUnresolved = true;
+        continue;
       }
+      try {
+        const entry = TestRunnerService.replaceVariables(variableToSet, scratch as TestRunVariables, predefined);
+        // Reserved: the capture itself does not set it either.
+        if (entry.variableName === "testRunHash") continue;
+        const value = FetchUtils.getValueFromResponseAndPath(apiResponse, (entry as ResponseVariable).path, false);
+        scratch[entry.variableName] = value;
+        if (entry.sensitive) registerSecret(value);
+      } catch {
+        scratchMayBeStale = true;
+        if (variableToSet.sensitive) sensitiveUnresolved = true;
+      }
+    }
+    const debugResponseOptions = this.testRunnerOptions.debugResponseOptions;
+    if (sensitiveUnresolved && (debugResponseOptions.showBody || debugResponseOptions.showHeaders)) {
+      console.log(
+        `🔍  ${testConfig.name} Body and headers hidden: a sensitive variable is set from the response, and its value ` +
+          "cannot be found yet.",
+      );
     }
 
     // General logging and diagnostics
@@ -191,21 +222,31 @@ export default class TestRunnerService {
       this.testRunVariables.testRunHash,
       testConfig.name,
       apiResponse,
-      this.testRunnerOptions.debugResponseOptions,
+      sensitiveUnresolved ? { ...debugResponseOptions, showBody: false, showHeaders: false } : debugResponseOptions,
     );
 
     // Validation after the response has come back
 
     // Check if the statusCode is 200 or the statusCode specified in the testConfig object.
     const expectedStatusCode = testConfig?.validation?.statusCode || 200;
+    let capturesCompleted = false;
     if (checkStatusCode(apiResponse.status, expectedStatusCode)) {
       console.info(
         `✅ Status Code Check Success! (Got ${colorize(String(apiResponse.status), "highlight")}` +
           ` as expected${testConfig.validation?.statusCode ? "" : " default"}.)`,
       );
-      if (testConfig.variablesToSet) {
+      if (variablesToSet) {
         try {
-          await setTestRunVariablesFromResponse(this.testRunVariables, testConfig.variablesToSet, apiResponse);
+          // In order: an entry can use the variables that earlier entries set.
+          for (const variableToSet of variablesToSet) {
+            const entry = prepareVariableToSet(variableToSet);
+            if (entry.source === "db") {
+              await setTestRunVariableFromDb(this.testRunVariables, entry, this.dbService);
+            } else {
+              setTestRunVariablesFromResponse(this.testRunVariables, [entry], apiResponse);
+            }
+          }
+          capturesCompleted = true;
         } catch (e) {
           fail(`❌❌❌ Error: ${testConfig.name} - Variable Setting Failed! ${errorMessage(e)}`, "info");
           success = false;
@@ -222,11 +263,16 @@ export default class TestRunnerService {
     if (typeof this.dbService !== "undefined") {
       if (testConfig.validation?.tablesToCheck || testConfig.validation?.tablesHaveNoUnexpectedRowCountChanges) {
         // use checkTableRowCountDeltas to check the tablesToCheck array against the tableCountsBefore object.
-        if (!(await checkTables(testConfig.validation.tablesToCheck, tableCountsBefore, this.dbService))) {
+        if (!(await checkTables(testConfig.validation.tablesToCheck, countsBefore, this.dbService))) {
           success = false;
         }
       }
     }
+
+    // A sensitive value that the early pass could not find, and that the captures did not set (the status check or
+    // a capture failed), was never registered as a secret: assertion messages must not print response values then.
+    const hideValues = sensitiveUnresolved && !capturesCompleted;
+    const valuesHiddenNote = "(values hidden: a sensitive variable is set from this response, and was not set)";
 
     if (testConfig.validation?.assertions) {
       // iterate over the assertions array
@@ -234,13 +280,16 @@ export default class TestRunnerService {
         // An error in one assertion fails it, and the remaining assertions still run.
         try {
           const actualValue = await FetchUtils.getValueFromResponseAndPath(apiResponse, assertion.path, false);
-          if (checkAssertion(assertion.path, actualValue, assertion.assertion, true)) {
+          if (checkAssertion(assertion.path, actualValue, assertion.assertion, !hideValues)) {
             console.info(`🛂 ✅ Assertion Success! ${assertion.assertion} for ${assertion.path}.`);
           } else {
+            if (hideValues) {
+              fail(`🛂 ❌ Assertion Failed for "${assertion.path}": ${assertion.assertion} ${valuesHiddenNote}`);
+            }
             success = false;
           }
         } catch (e) {
-          fail(`🛂 ❌ Assertion Failed for "${assertion.path}": ${errorMessage(e)}`);
+          fail(`🛂 ❌ Assertion Failed for "${assertion.path}": ${hideValues ? valuesHiddenNote : errorMessage(e)}`);
           success = false;
         }
       }
@@ -261,14 +310,12 @@ export default class TestRunnerService {
    * @param variables - an object with variable key:value pairs
    * @returns JSON parsed string with variables replaced
    */
-  public static replaceVariables(testConfigRaw: TestConfig, variables: { [key: string]: string }): TestConfig {
-    // Predefined variables are fixed for the whole test unit.
-    const predefined: { [key: string]: unknown } = {
-      "random.hash": randomHash(),
-      "dateTime.now": getUTCTimeNowString(),
-      "random.number": Math.floor(Math.random() * 10000),
-    };
-
+  public static replaceVariables<T>(
+    testConfigRaw: T,
+    variables: { [key: string]: string },
+    // The values of random.hash, random.number and dateTime.now. New ones unless given.
+    predefined: PredefinedVariables = createPredefinedVariables(),
+  ): T {
     const lookup = (variableKey: string): unknown => {
       if (isEnvReference(variableKey)) {
         return readEnvVariable(variableKey);
@@ -318,6 +365,6 @@ export default class TestRunnerService {
       return node;
     };
 
-    return walk(testConfigRaw) as TestConfig;
+    return walk(testConfigRaw) as T;
   }
 }

@@ -75,3 +75,47 @@ describe("typed variables without spaces (B10)", () => {
     expect(() => extract("http://x/${ n : number }")).not.toThrow();
   });
 });
+
+describe("variablesToSet entries use variables in order (scoped row counts)", () => {
+  const capture = (variableName: string, value: string) => ({
+    variableName,
+    source: "db",
+    tableName: "Environments",
+    queryFilter: { ContentId: value },
+    column: "Id",
+  });
+  const extract = (testUnits: Record<string, unknown>[]) =>
+    validateConfigsAndExtractTestSet([{ testUnits }] as unknown as TestUnitsConfigRaw[], []);
+
+  it("lets an entry use a variable that an earlier entry of the same test unit sets", () => {
+    const variablesToSet = [{ variableName: "contentId", path: "responseBody.id" }, capture("envId", "${ contentId }")];
+    expect(() => extract([unit({ variablesToSet })])).not.toThrow();
+  });
+
+  it("rejects an entry that uses a variable that a later entry sets", () => {
+    const variablesToSet = [capture("envId", "${ contentId }"), { variableName: "contentId", path: "responseBody.id" }];
+    expect(() => extract([unit({ variablesToSet })])).toThrow(
+      'Test Unit "u" attempts to use variable "${ contentId }" before it is set.',
+    );
+  });
+
+  it("still rejects a variable used in the request of the test unit that sets it", () => {
+    const testUnit = unit({
+      endpointDetails: { method: "GET", url: "http://x/${ contentId }" },
+      variablesToSet: [{ variableName: "contentId", path: "responseBody.id" }],
+    });
+    expect(() => extract([testUnit])).toThrow('attempts to use variable "${ contentId }" before it is set.');
+  });
+
+  it("lets a later test unit use a captured variable in countFilter", () => {
+    const later = unit({
+      name: "later",
+      validation: {
+        tablesToCheck: [
+          { tableName: "ActionLogs", countFilter: { EnvironmentId: "${ envId : number }" }, expectedRowCountChange: 1 },
+        ],
+      },
+    });
+    expect(() => extract([unit({ variablesToSet: [capture("envId", "abc")] }), later])).not.toThrow();
+  });
+});

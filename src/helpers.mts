@@ -1,7 +1,9 @@
 import { fail } from "./output/testOutput.mjs";
 // import the response type from axios since the global Response type won't work.
 import DatabaseServiceInterface from "./services/db/databaseServiceInterface.mjs";
-import { TableToCheck, PathToVariableMap, DebugResponseOptions } from "./models/models.mjs";
+import { TableToCheck, DebugResponseOptions, ResponseVariable, DbVariable, TestConfig } from "./models/models.mjs";
+import { describeFilter } from "./services/db/filter.mjs";
+import { errorMessage } from "./errors.mjs";
 import { AxiosResponse } from "axios";
 import { isSensitiveHeader, redact, REDACTED, registerSecret } from "./redaction.mjs";
 import { evaluateAssertion, parseAssertion, parseValue } from "./assertions.mjs";
@@ -178,10 +180,25 @@ export const responseLoggingAndDiagnostics = (
   // TODO: Do something with the response header and body. Save to run log, etc
 };
 
+// Prints a variable that was just set. A sensitive value is registered as a secret and never printed.
+const logVariableSet = (variableName: string, value: unknown, sensitive: boolean | undefined, suffix = "") => {
+  if (sensitive) {
+    // Not even a prefix: console redaction cannot match a truncated value.
+    registerSecret(value);
+    console.log(`📌 '${variableName}' SET AS: ${REDACTED}${suffix}`);
+    return;
+  }
+  // Truncated to 20 characters. Redact before truncating: console redaction cannot match a truncated secret.
+  // String(): a captured value may be null.
+  const display = redact(String(value));
+  const variableConsoleLogDisplay = display.length > 20 ? display.substring(0, 20) + "..." : display;
+  console.log(`📌 '${variableName}' SET AS: ${variableConsoleLogDisplay}${suffix}`);
+};
+
 // a function that sets the testRunVariables using an AxiosResponse and a PathToVariableMap
 export const setTestRunVariablesFromResponse = (
   testRunVariables: { [key: string]: unknown },
-  pathToVariableMap: PathToVariableMap[],
+  pathToVariableMap: ResponseVariable[],
   response: AxiosResponse,
 ) => {
   for (const map of pathToVariableMap) {
@@ -189,45 +206,108 @@ export const setTestRunVariablesFromResponse = (
     if (map.variableName === "testRunHash") continue;
 
     testRunVariables[map.variableName] = FetchUtils.getValueFromResponseAndPath(response, map.path, true);
-
-    if (map.sensitive) {
-      // Not even a prefix: console redaction cannot match a truncated value.
-      registerSecret(testRunVariables[map.variableName]);
-      console.log(`📌 '${map.variableName}' SET AS: ${REDACTED}`);
-      continue;
-    }
-
-    // if testRunVariables[map.variableName] is longer than 20 characters, truncate it and add ...
-    // Redact before truncating: console redaction cannot match a truncated secret.
-    // String(): a captured value may be null.
-    const display = redact(String(testRunVariables[map.variableName]));
-    const variableConsoleLogDisplay = display.length > 20 ? display.substring(0, 20) + "..." : display;
-
-    // console log the variable name and value
-    console.log(`📌 '${map.variableName}' SET AS: ${variableConsoleLogDisplay}`);
+    logVariableSet(map.variableName, testRunVariables[map.variableName], map.sensitive);
   }
+};
+
+// Sets a variable from a column of the one row that matches the filter. The value keeps the driver's type (a bigint
+// is a number when exact), so "${ id : number }" works. Throws if there is not exactly one row, or the value is null.
+export const setTestRunVariableFromDb = async (
+  testRunVariables: { [key: string]: unknown },
+  variable: DbVariable,
+  dbService: DatabaseServiceInterface | undefined,
+): Promise<void> => {
+  const { variableName, tableName, schemaName, queryFilter, column } = variable;
+  if (variableName === "testRunHash") return;
+  const prefix = `Variable '${variableName}':`;
+  if (dbService === undefined) {
+    throw new Error(
+      `${prefix} reading a variable from the database needs databaseConnectionOptions in the setup config.`,
+    );
+  }
+  // Two rows are enough to tell one matching row from several, however many the table holds.
+  const rows = await dbService.getRowsByFilter(tableName, queryFilter, schemaName, 2);
+  if (rows.length === 0) {
+    throw new Error(`${prefix} no row in table '${tableName}' matches filter ${describeFilter(queryFilter)}.`);
+  }
+  if (rows.length > 1) {
+    throw new Error(
+      `${prefix} more than one row in table '${tableName}' matches filter ${describeFilter(queryFilter)}. ` +
+        "The filter must match exactly one row.",
+    );
+  }
+  if (!Object.hasOwn(rows[0], column)) {
+    throw new Error(`${prefix} table '${tableName}' has no column '${column}'.`);
+  }
+  const value = rows[0][column];
+  if (value === null || value === undefined) {
+    throw new Error(`${prefix} column '${column}' is null in table '${tableName}'.`);
+  }
+  testRunVariables[variableName] = value;
+  logVariableSet(variableName, value, variable.sensitive, ` (from table '${tableName}')`);
+};
+
+// The row counts taken before the request. listed[i] is the count for tablesToCheck[i] (with its countFilter), or
+// undefined if that entry has no expectedRowCountChange. others holds the whole-table counts of every table, for
+// tablesHaveNoUnexpectedRowCountChanges.
+export type CountsBefore = {
+  listed: (number | undefined)[];
+  others: { tableName: string; schemaName?: string; count: number }[];
+};
+
+// "Table 'ActionLogs'" or "Table 'ActionLogs' with filter '{...}'", for messages.
+const describeTable = (tableToCheck: Pick<TableToCheck, "tableName" | "countFilter">): string =>
+  `Table '${tableToCheck.tableName}'` +
+  (tableToCheck.countFilter ? ` with filter ${describeFilter(tableToCheck.countFilter)}` : "");
+
+const countRowsOf = async (
+  tableToCheck: TableToCheck,
+  dbService: DatabaseServiceInterface,
+  when: "before" | "after",
+): Promise<number> => {
+  try {
+    return await dbService.countRows(tableToCheck.tableName, tableToCheck.schemaName, tableToCheck.countFilter);
+  } catch (e) {
+    throw new Error(
+      `${describeTable(tableToCheck)}: could not count the rows ${when} the request: ${errorMessage(e)}`,
+      {
+        cause: e,
+      },
+    );
+  }
+};
+
+export const countRowsBefore = async (
+  validation: Pick<NonNullable<TestConfig["validation"]>, "tablesToCheck" | "tablesHaveNoUnexpectedRowCountChanges">,
+  dbService: DatabaseServiceInterface,
+): Promise<CountsBefore> => {
+  const [listed, others] = await Promise.all([
+    Promise.all(
+      (validation.tablesToCheck ?? []).map((tableToCheck) =>
+        tableToCheck.expectedRowCountChange === undefined ? undefined : countRowsOf(tableToCheck, dbService, "before"),
+      ),
+    ),
+    validation.tablesHaveNoUnexpectedRowCountChanges ? dbService.countRowsForAllTables() : [],
+  ]);
+  return { listed, others };
 };
 
 export const checkTables = async (
   tablesToCheck: TableToCheck[] | undefined,
-  tableCountsBefore: {
-    tableName: string;
-    schemaName?: string;
-    count: number;
-  }[],
+  countsBefore: CountsBefore,
   dbService: DatabaseServiceInterface,
 ): Promise<boolean> => {
   let allTablesPassed = true;
   let validateAllTables = false;
 
   // Check every explicitly listed table. rowChecks run whether or not a row count change is also expected.
-  for (const tableToCheck of tablesToCheck ?? []) {
+  for (const [index, tableToCheck] of (tablesToCheck ?? []).entries()) {
     if (tableToCheck.expectedRowCountChange !== undefined) {
-      const tableCountBefore = tableCountsBefore.find((t) => t.tableName === tableToCheck.tableName);
-      if (tableCountBefore === undefined) {
-        fail(`🗄️  ❌ Table '${tableToCheck.tableName}': no row count was recorded before the request.`);
+      const countBefore = countsBefore.listed[index];
+      if (countBefore === undefined) {
+        fail(`🗄️  ❌ ${describeTable(tableToCheck)}: no row count was recorded before the request.`);
         allTablesPassed = false;
-      } else if (!(await checkTableRowCountDelta(tableToCheck, tableCountBefore.count, dbService))) {
+      } else if (!(await checkTableRowCountDelta(tableToCheck, countBefore, dbService))) {
         allTablesPassed = false;
       }
     }
@@ -237,8 +317,9 @@ export const checkTables = async (
     }
   }
 
-  // Tables that were counted but not listed come from tablesHaveNoUnexpectedRowCountChanges: their count must not change.
-  for (const tableCountBefore of tableCountsBefore) {
+  // Tables that were counted but not listed come from tablesHaveNoUnexpectedRowCountChanges: their count must not
+  // change. A listed table (matched by name) is checked only by its own entry, with or without a countFilter.
+  for (const tableCountBefore of countsBefore.others) {
     if (tablesToCheck?.some((t) => t.tableName === tableCountBefore.tableName)) {
       continue;
     }
@@ -326,22 +407,26 @@ export const checkTableRowCountDelta = async (
   dbService: DatabaseServiceInterface,
   printLog = true,
 ): Promise<boolean> => {
-  const currentCount = await dbService.countRows(tableToCheck.tableName, tableToCheck.schemaName);
+  const table = describeTable(tableToCheck);
+  let currentCount: number;
+  try {
+    currentCount = await countRowsOf(tableToCheck, dbService, "after");
+  } catch (e) {
+    fail(`🗄️  ❌ ${errorMessage(e)}`);
+    return false;
+  }
   const actualDelta = currentCount - tableCountBefore;
 
   // show the current count and table count before
   // Silent when used for checking all tables.
-  if (printLog)
-    console.info(`🗄️  Table '${tableToCheck.tableName}': Before: ${tableCountBefore} After: ${currentCount}`);
+  if (printLog) console.info(`🗄️  ${table}: Before: ${tableCountBefore} After: ${currentCount}`);
   if (actualDelta !== tableToCheck.expectedRowCountChange) {
     fail(
-      `🗄️  ❌ Table '${tableToCheck.tableName}': row count did not change by ${tableToCheck.expectedRowCountChange} as expected. Actual change: ${actualDelta}`,
+      `🗄️  ❌ ${table}: row count did not change by ${tableToCheck.expectedRowCountChange} as expected. Actual change: ${actualDelta}`,
     );
     return false;
-  } else {
-    if (printLog)
-      console.info(`🗄️  ✅ Table '${tableToCheck.tableName}': row count changed by ${actualDelta} as expected.`);
   }
+  if (printLog) console.info(`🗄️  ✅ ${table}: row count changed by ${actualDelta} as expected.`);
 
   return true;
 };

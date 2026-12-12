@@ -27,6 +27,52 @@
           }
         ]
       }
+    },
+    {
+      "name": "Read a variable from the database",
+      "endpointDetails": {
+        "url": "${ endpointRoot }/healthcheck",
+        "method": "GET",
+        "headers": {}
+      },
+      "variablesToSet": [
+        {
+          "variableName": "widgetId",
+          "source": "db",
+          "tableName": "witcher_e2e_widgets",
+          "queryFilter": { "name": "widget" },
+          "column": "id"
+        }
+      ]
+    },
+    {
+      "name": "Scoped row counts and filter operators on PostgreSQL",
+      "endpointDetails": {
+        "url": "${ endpointRoot }/healthcheck",
+        "method": "GET",
+        "headers": {}
+      },
+      "validation": {
+        "tablesHaveNoUnexpectedRowCountChanges": true,
+        "tablesToCheck": [
+          {
+            "tableName": "witcher_e2e_widgets",
+            "countFilter": { "id": "${ widgetId : number }" },
+            "expectedRowCountChange": 0
+          },
+          {
+            "tableName": "witcher_e2e_widgets",
+            "countFilter": { "name": { "like": "wid%" }, "price": { ">": "10" } },
+            "expectedRowCountChange": 0,
+            "rowChecks": [
+              {
+                "queryFilter": { "id": { ">=": "${ widgetId }" }, "name": { "!=": null } },
+                "rowCountAssertion": "value = 1"
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }
