@@ -1,6 +1,6 @@
 {
   "name": "witcher",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Lightweight and fast API testing framework with database checking.",
   "main": "./dist/index.mjs",
   "type": "module",
@@ -40,7 +40,10 @@
     "schemas": "tsx scripts/generate-schemas.mts"
   },
   "author": "getjoystick",
-  "repository": "github:getjoystick/witcher",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/getjoystick/witcher.git"
+  },
   "homepage": "https://github.com/getjoystick/witcher",
   "license": "MIT",
   "devDependencies": {
