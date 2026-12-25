@@ -6,6 +6,8 @@ on:
 
 permissions:
   contents: read
+  # npm trusted publishing (OIDC) and provenance.
+  id-token: write
 
 jobs:
   publish:
@@ -38,6 +40,6 @@ jobs:
         run: npm run test:unit
 
       - name: Publish
-        run: npm publish
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        # Uses npm trusted publishing (OIDC): the trusted publisher must be
+        # configured for this package on npmjs.com. There is no token fallback.
+        run: npm publish --provenance --access public

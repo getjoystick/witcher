@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.1] - Unreleased
+
+This is the first 0.4 version on npm. Version 0.4.0 has a GitHub release, but it did not get to npm. If you upgrade from 0.3.x, read the 0.4.0 notes below.
+
+### Changed
+
+- Releases go from GitHub Actions to npm with trusted publishing, and they include a provenance attestation. Run `npm audit signatures` to verify it.
+
 ## [0.4.0] - 2026-12-01
 
 Witcher 0.4.0 is a big one. It fixes assertions that passed without checking anything. It makes runs ready for CI, with timeouts, exit codes and JUnit or JSON reports. And it keeps secrets out of your configs and logs.
